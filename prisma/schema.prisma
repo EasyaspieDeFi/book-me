@@ -1,0 +1,538 @@
+// book-me — schema
+//
+// Postgres, not SQLite. Staging-Totsuka runs SQLite, but booking is a
+// concurrent-write workload (two clients grabbing the same slot) and SQLite's
+// single-writer lock is the wrong shape for it. Postgres also gives real enums,
+// which SQLite/Prisma does not — that's why Staging-Totsuka stores status as
+// String with a comment. Reversible if you'd rather stay zero-ops on the VPS.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Org + identity
+//
+// Shop is the Broker analog: a solo artist gets a Shop of one, a studio gets a
+// Shop with many members. Chair-renters map onto the LO role.
+// ---------------------------------------------------------------------------
+
+enum Trade {
+  TATTOO
+  HAIR
+}
+
+enum MemberRole {
+  OWNER // runs the shop, sees every artist's floor
+  ARTIST // sees only their own calendar and clients
+}
+
+model Shop {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  name  String
+  slug  String @unique // book.me/<slug>
+  trade Trade // seeds onboarding templates only; not a hard behavioural switch
+
+  members       Membership[]
+  pages         Page[]
+  services      Service[]
+  calendars     BookingCalendar[]
+  bookings      Booking[]
+  clients       Client[]
+  payoutHandles PayoutHandle[]
+  events        PageEvent[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  avatarUrl     String?
+
+  memberships Membership[]
+  pages       Page[]
+  services    Service[]
+  calendars   BookingCalendar[]
+  clientNotes ClientNote[]
+  sessions    Session[]
+}
+
+// ---------------------------------------------------------------------------
+// Auth: email magic links, no passwords.
+//
+// Both tables store a SHA-256 hash, never the token itself. A database dump
+// then contains nothing that can be used to log in — the raw value exists only
+// in the emailed link and in the user's cookie.
+// ---------------------------------------------------------------------------
+
+model LoginToken {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  tokenHash String   @unique
+  email     String
+  expiresAt DateTime
+  // Set on first use. A magic link must not be replayable from an inbox.
+  usedAt    DateTime?
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  // Lets a stale session be spotted and revoked without extra bookkeeping.
+  lastSeenAt DateTime @default(now())
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Membership {
+  id     String     @id @default(cuid())
+  shopId String
+  shop   Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId String
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   MemberRole @default(OWNER)
+
+  @@unique([shopId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// The bio page
+// ---------------------------------------------------------------------------
+
+model Page {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Null = a shop-level page. Set = one artist's personal page.
+  ownerUserId String?
+  ownerUser   User?   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  slug        String // book.me/@<slug>
+  displayName String
+  bio         String?
+  avatarUrl   String?
+  isPublished Boolean @default(false)
+
+  // Section list, mirroring Staging-Totsuka's LandingPage.contentJson:
+  // { version, sections: [...] }. Jsonb here rather than a String of JSON.
+  contentJson Json?
+
+  instagramHandle String?
+
+  portfolioItems PortfolioItem[]
+
+  @@unique([slug])
+  @@index([shopId])
+  @@index([ownerUserId])
+}
+
+model PortfolioItem {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  pageId String
+  page   Page   @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  imageUrl String
+  caption  String?
+  sortnum  Int     @default(0)
+
+  // Set when the item was pulled in during Instagram import, so a re-import
+  // can dedupe instead of duplicating the grid.
+  sourceInstagramId String?
+
+  @@index([pageId, sortnum])
+}
+
+// ---------------------------------------------------------------------------
+// Services
+//
+// bookingMode lives on the SERVICE, not the account. Tattoo artists need
+// INSTANT for flash days and touch-ups; stylists need INQUIRY for bridal and
+// colour corrections. One artist runs both.
+// ---------------------------------------------------------------------------
+
+enum BookingMode {
+  INSTANT // client picks a slot and books it
+  INQUIRY // client describes the work; artist quotes, then schedules
+}
+
+enum PriceMode {
+  FIXED // "$150"
+  FROM // "from $150"
+  QUOTE // "inquire" — no price shown
+}
+
+model Service {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  ownerUserId String?
+  ownerUser   User?   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+
+  bookingMode BookingMode @default(INSTANT)
+  priceMode   PriceMode   @default(FIXED)
+
+  priceCents      Int? // null when priceMode = QUOTE
+  durationMinutes Int  @default(60) // ignored for INQUIRY until the artist quotes
+
+  // Deposit asked for before the booking is confirmed. Either a flat amount or
+  // a percentage of priceCents — not both.
+  depositCents   Int?
+  depositPercent Int?
+
+  isActive Boolean @default(true)
+  sortnum  Int     @default(0)
+
+  bookings Booking[]
+
+  @@index([shopId, sortnum])
+  @@index([ownerUserId])
+}
+
+// ---------------------------------------------------------------------------
+// Availability
+// ---------------------------------------------------------------------------
+
+model BookingCalendar {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  ownerUserId String?
+  ownerUser   User?   @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  slug     String
+  timezone String  @default("America/Los_Angeles") // IANA name
+  isActive Boolean @default(true)
+
+  // Slot shape. Duration is NOT here — it comes from the chosen Service, since
+  // a 30-minute touch-up and a 6-hour session share one calendar.
+  bufferAfterMinutes Int @default(0)
+  minNoticeHours     Int @default(4)
+  maxAdvanceDays     Int @default(60)
+
+  availabilityRules AvailabilityRule[]
+  exceptions        AvailabilityException[]
+  bookings          Booking[]
+
+  @@unique([shopId, slug])
+  @@index([ownerUserId])
+}
+
+model AvailabilityRule {
+  id         String          @id @default(cuid())
+  calendarId String
+  calendar   BookingCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  weekday   Int // 0 = Sunday .. 6 = Saturday, in the calendar's timezone
+  startTime String // "HH:MM", calendar-local wall clock
+  endTime   String // "HH:MM", calendar-local wall clock
+
+  @@index([calendarId, weekday])
+}
+
+model AvailabilityException {
+  id         String          @id @default(cuid())
+  calendarId String
+  calendar   BookingCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+
+  date      String // "YYYY-MM-DD", calendar-local
+  isBlocked Boolean @default(true) // true = closed; false = replacement window below
+  startTime String?
+  endTime   String?
+  note      String? // "Guest spot — Portland"
+
+  @@unique([calendarId, date])
+}
+
+// ---------------------------------------------------------------------------
+// Bookings
+// ---------------------------------------------------------------------------
+
+enum BookingStatus {
+  INQUIRY // client described the work; awaiting a quote
+  QUOTED // artist replied with a price; awaiting deposit
+  PENDING_DEPOSIT // deposit requested, not yet confirmed received
+  CONFIRMED // slot is held
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum DepositStatus {
+  NONE
+  REQUESTED
+  CLAIMED // client says they sent it — Tier 0 handoff, unverifiable
+  VERIFIED // processor webhook confirmed it — Tier 1 only
+  WAIVED
+}
+
+enum PaymentMethod {
+  CASHAPP_HANDOFF
+  VENMO_HANDOFF
+  ZELLE_HANDOFF
+  STRIPE // card / Apple Pay / Google Pay / Cash App Pay
+}
+
+model Booking {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  calendarId String?
+  calendar   BookingCalendar? @relation(fields: [calendarId], references: [id], onDelete: SetNull)
+
+  serviceId String?
+  service   Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  clientId String?
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  // Null until an INQUIRY gets scheduled. Always UTC; render in bookerTimezone.
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  // What the booker saw, so a confirmation re-renders correctly.
+  bookerTimezone String?
+
+  name    String
+  email   String
+  phone   String?
+  message String?
+
+  // Inquiry detail — what the artist needs to quote from.
+  placement    String? // "left forearm"
+  sizeInches   String? // "6x4"
+  budgetCents  Int?
+  referenceUrl String?
+
+  status BookingStatus @default(INQUIRY)
+
+  // Deposit. Tier 0 (handoff) can never reach VERIFIED — no webhook exists for
+  // Cash App / Venmo / Zelle links. CLAIMED means the client tapped "I sent it"
+  // and the artist has not yet confirmed against their own phone.
+  depositStatus  DepositStatus  @default(NONE)
+  depositCents   Int?
+  paymentMethod  PaymentMethod?
+  paymentRef     String? // Stripe PaymentIntent id, or an artist-entered note
+  depositClaimedAt   DateTime?
+  depositConfirmedAt DateTime?
+
+  // Chargeback defence: the exact deposit terms shown at booking time.
+  depositTermsText       String?
+  depositTermsAcceptedAt DateTime?
+
+  quotedCents Int?
+  quotedAt    DateTime?
+
+  // Opaque token for the client-facing manage link. Never expose `id`.
+  //
+  // No @default: a cuid is timestamp + counter + machine fingerprint + a short
+  // random tail, which is fine for collision resistance and wrong for a bearer
+  // credential. Must be set with newManageToken() in lib/booking/token.ts.
+  manageToken String @unique
+
+  // Attribution, for measuring which link in which bio actually converts.
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  referrer    String?
+  ipHash      String?
+
+  cancelledAt DateTime?
+
+  attachments BookingAttachment[]
+
+  // NOTE: deliberately no @@unique([calendarId, startsAt, status]).
+  // Staging-Totsuka has one, and it would block hair processing-gap
+  // double-booking (a second client during a 45-minute colour develop).
+  // Overlap is enforced in the slot engine, which knows about buffers.
+  @@index([shopId, startsAt])
+  @@index([calendarId, startsAt])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Analytics
+//
+// First-party and server-side on purpose. The whole funnel — page view, service
+// view, booking started, booking created — is a sequence of NAVIGATIONS, so it
+// can be captured server-side with zero client JavaScript. That matters here
+// more than usual: these pages are opened in the Instagram in-app browser where
+// weight is the binding constraint, and this audience runs ad blockers that
+// would silently eat a third-party analytics script.
+// ---------------------------------------------------------------------------
+
+enum EventType {
+  PAGE_VIEW
+  SERVICE_VIEW
+  BOOKING_STARTED
+  BOOKING_CREATED
+  BOOKING_CANCELLED
+  BOOKING_RESCHEDULED
+  DEPOSIT_CLAIMED
+}
+
+model PageEvent {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  type EventType
+
+  pageId    String?
+  serviceId String?
+  bookingId String?
+
+  // Which link in which bio actually converts.
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  referrer    String?
+
+  // Rotates daily and is derived from a salted hash of IP + user agent. Gives
+  // a unique-visitor count with no cookie and no consent banner, and cannot be
+  // reversed into an identity.
+  visitorHash String?
+
+  @@index([shopId, type, createdAt])
+  @@index([shopId, createdAt])
+}
+
+model BookingAttachment {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  imageUrl String
+  caption  String?
+}
+
+// ---------------------------------------------------------------------------
+// Clients — "my clients", not a CRM.
+//
+// ClientNote is the retention moat: colour formula history for hair, session
+// log and healed photos for tattoo. A stylist with two years of formulas here
+// cannot leave.
+// ---------------------------------------------------------------------------
+
+model Client {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  name  String
+  email String?
+  phone String?
+
+  // Denormalised so the client list sorts without touching bookings.
+  lastVisitAt DateTime?
+  noShowCount Int       @default(0)
+
+  bookings Booking[]
+  notes    ClientNote[]
+
+  @@unique([shopId, email])
+  @@index([shopId, lastVisitAt])
+}
+
+enum NoteKind {
+  FORMULA // hair: colour formula used
+  SESSION // tattoo: what got done, what's left
+  ALLERGY // patch-test results, sensitivities
+  GENERAL
+}
+
+model ClientNote {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  authorUserId String?
+  authorUser   User?   @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  kind     NoteKind @default(GENERAL)
+  body     String
+  imageUrl String? // healed photo, colour swatch
+
+  @@index([clientId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Payout handles — Tier 0
+//
+// Deep links only. Nothing here can be verified programmatically; see
+// Booking.depositStatus.
+// ---------------------------------------------------------------------------
+
+enum PayoutProvider {
+  CASHAPP
+  VENMO
+  ZELLE
+}
+
+model PayoutHandle {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  provider PayoutProvider
+  handle   String // "$lucyink", "@lucy-ink", or an email/phone for Zelle
+  isActive Boolean        @default(true)
+
+  @@unique([shopId, provider])
+}

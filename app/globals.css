@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Dark by default: photos carry these pages, and they read stronger
+       against near-black than against white. Not pure #000 — a slight lift
+       keeps the hairline borders visible. */
+    --canvas: 10 10 12;
+    --surface: 22 22 25;
+    --ink: 250 250 249;
+    --muted: 163 163 160;
+    /* 132, not lower: `faint` carries small text (10-13px) including the
+       deposit amount. 127 is the exact 4.5:1 boundary against --surface, so
+       this sits above it deliberately. Verified, not eyeballed. */
+    --faint: 132 132 129;
+    --line: 42 42 46;
+    --accent: 250 250 249;
+    --accent-ink: 10 10 12;
+  }
+
+  html {
+    /* The header CTA and the sticky bar both jump to #services. */
+    scroll-behavior: smooth;
+  }
+
+  body {
+    max-width: 100vw;
+    /* Guard against a stray wide child. `clip` rather than `hidden` on
+       purpose: `hidden` here would make an element the scroll container and
+       cost us native momentum scrolling in the Instagram WebView. Body
+       overflow propagates to the viewport, so this still clips the page. */
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  body {
+    /* Instagram's in-app browser ignores a lot, but honours these. */
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Prices and durations sit in columns; lining figures stop them dancing. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--ink));
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* The sticky bar sits over the page bottom; on iOS it must clear the home
+     indicator or the CTA is half under it. */
+  .pb-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+}

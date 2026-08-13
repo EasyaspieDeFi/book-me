@@ -1,0 +1,333 @@
+import { PrismaClient } from "@prisma/client";
+
+/**
+ * Two shops, one per trade, because the whole design bet is that a single
+ * model serves both. If a change makes only one of these look right, the
+ * abstraction is wrong.
+ *
+ * Idempotent: re-running replaces the seeded shops rather than duplicating.
+ */
+
+const prisma = new PrismaClient();
+
+const TATTOO_SLUG = "lucyink";
+const HAIR_SLUG = "salonmar";
+
+const SEED_EMAILS = ["lucy@example.com", "mar@example.com"];
+
+// Fixed so dev URLs survive a re-seed, but long enough to pass the same
+// shape check a real token does (see lib/booking/token.ts).
+const DEMO_CONFIRMED_TOKEN = "demo-confirmed-0000000000000000";
+const DEMO_INQUIRY_TOKEN = "demo-inquiry-00000000000000000";
+
+async function reset() {
+  // Deleting the shop cascades to pages, services, calendars, bookings and
+  // memberships — but NOT to users, which a membership only references. They
+  // have to go explicitly or the next run collides on User.email.
+  await prisma.shop.deleteMany({ where: { slug: { in: [TATTOO_SLUG, HAIR_SLUG] } } });
+  await prisma.user.deleteMany({ where: { email: { in: SEED_EMAILS } } });
+}
+
+async function seedTattoo() {
+  const shop = await prisma.shop.create({
+    data: {
+      name: "Lucy Ink",
+      slug: TATTOO_SLUG,
+      trade: "TATTOO",
+      members: {
+        create: {
+          role: "OWNER",
+          user: {
+            create: { email: "lucy@example.com", name: "Lucy Nakamura" },
+          },
+        },
+      },
+      payoutHandles: {
+        create: [
+          { provider: "CASHAPP", handle: "$lucyink" },
+          { provider: "VENMO", handle: "@lucy-ink" },
+        ],
+      },
+    },
+    include: { members: true },
+  });
+
+  const ownerUserId = shop.members[0].userId;
+
+  await prisma.page.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: TATTOO_SLUG,
+      displayName: "Lucy Ink",
+      bio: "Fine-line and blackwork. Portland, OR. Books open for fall.",
+      instagramHandle: "lucy.ink",
+      isPublished: true,
+      portfolioItems: {
+        create: [1, 2, 3, 4, 5, 6].map((n, i) => ({
+          imageUrl: `/placeholder/${n}.jpg`,
+          sortnum: i,
+        })),
+      },
+    },
+  });
+
+  // A tattoo artist runs both modes: flash and touch-ups are instant-bookable,
+  // custom work is an inquiry. This is the case a single-mode product breaks on.
+  await prisma.service.createMany({
+    data: [
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Flash — small",
+        description: "Pick from the current flash sheet. Palm-sized or under.",
+        bookingMode: "INSTANT",
+        priceMode: "FIXED",
+        priceCents: 15000,
+        durationMinutes: 60,
+        depositCents: 5000,
+        sortnum: 0,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Touch-up",
+        description: "Free within 3 months of the original session.",
+        bookingMode: "INSTANT",
+        priceMode: "FIXED",
+        priceCents: 0,
+        durationMinutes: 30,
+        sortnum: 1,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Custom piece",
+        description: "Send your idea, references, placement and size. I'll quote you.",
+        bookingMode: "INQUIRY",
+        priceMode: "QUOTE",
+        durationMinutes: 240,
+        depositPercent: 20,
+        sortnum: 2,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Full-day session",
+        description: "For sleeves and large-scale work. Deposit holds the date.",
+        bookingMode: "INQUIRY",
+        priceMode: "FROM",
+        priceCents: 90000,
+        durationMinutes: 360,
+        depositCents: 20000,
+        sortnum: 3,
+      },
+    ],
+  });
+
+  const calendar = await prisma.bookingCalendar.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: "main",
+      timezone: "America/Los_Angeles",
+      bufferAfterMinutes: 15,
+      minNoticeHours: 24,
+      maxAdvanceDays: 60,
+      availabilityRules: {
+        // Tue-Sat, 11:00-19:00
+        create: [2, 3, 4, 5, 6].map((weekday) => ({
+          weekday,
+          startTime: "11:00",
+          endTime: "19:00",
+        })),
+      },
+    },
+  });
+
+  // Guest spot — the kind of travel block a generic scheduler has no concept of.
+  await prisma.availabilityException.createMany({
+    data: ["2026-09-17", "2026-09-18", "2026-09-19"].map((date) => ({
+      calendarId: calendar.id,
+      date,
+      isBlocked: true,
+      note: "Guest spot — Seattle",
+    })),
+  });
+
+  // A confirmed booking so the manage link has something to manage. Fixed
+  // tokens keep the dev URLs stable across re-seeds.
+  const flash = await prisma.service.findFirst({
+    where: { shopId: shop.id, name: "Flash — small" },
+  });
+
+  const startsAt = nextWeekdayAt(2, 14); // next Tuesday, 14:00 UTC
+  await prisma.booking.create({
+    data: {
+      shopId: shop.id,
+      calendarId: calendar.id,
+      serviceId: flash?.id ?? null,
+      manageToken: DEMO_CONFIRMED_TOKEN,
+      name: "Riley Chen",
+      email: "riley@example.com",
+      phone: "+15555550123",
+      status: "CONFIRMED",
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 60 * 60000),
+      bookerTimezone: "America/New_York",
+      depositCents: 5000,
+      depositStatus: "CLAIMED",
+      paymentMethod: "CASHAPP_HANDOFF",
+      depositClaimedAt: new Date(),
+      depositTermsText:
+        "The $50 deposit holds your slot and comes off the final price. It is non-refundable if you cancel within 48 hours.",
+      depositTermsAcceptedAt: new Date(),
+    },
+  });
+
+  await prisma.booking.create({
+    data: {
+      shopId: shop.id,
+      manageToken: DEMO_INQUIRY_TOKEN,
+      name: "Sam Okafor",
+      email: "sam@example.com",
+      status: "INQUIRY",
+      message: "Half sleeve, botanical, want to talk through placement.",
+      placement: "left forearm",
+      sizeInches: "8x5",
+      budgetCents: 120000,
+    },
+  });
+}
+
+/** The next occurrence of a weekday at a given UTC hour, always in the future. */
+function nextWeekdayAt(weekday: number, utcHour: number): Date {
+  const d = new Date();
+  d.setUTCHours(utcHour, 0, 0, 0);
+  const delta = (weekday - d.getUTCDay() + 7) % 7 || 7;
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d;
+}
+
+async function seedHair() {
+  const shop = await prisma.shop.create({
+    data: {
+      name: "Salon Mar",
+      slug: HAIR_SLUG,
+      trade: "HAIR",
+      members: {
+        create: {
+          role: "OWNER",
+          user: { create: { email: "mar@example.com", name: "Mar Delgado" } },
+        },
+      },
+      payoutHandles: { create: [{ provider: "VENMO", handle: "@salon-mar" }] },
+    },
+    include: { members: true },
+  });
+
+  const ownerUserId = shop.members[0].userId;
+
+  await prisma.page.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: HAIR_SLUG,
+      displayName: "Salon Mar",
+      bio: "Colour specialist — balayage, corrections, curly cuts. Oakland, CA.",
+      instagramHandle: "salon.mar",
+      isPublished: true,
+      portfolioItems: {
+        create: [7, 8, 1, 4].map((n, i) => ({
+          imageUrl: `/placeholder/${n}.jpg`,
+          sortnum: i,
+        })),
+      },
+    },
+  });
+
+  await prisma.service.createMany({
+    data: [
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Cut & style",
+        bookingMode: "INSTANT",
+        priceMode: "FIXED",
+        priceCents: 8500,
+        durationMinutes: 60,
+        sortnum: 0,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Root touch-up",
+        bookingMode: "INSTANT",
+        priceMode: "FIXED",
+        priceCents: 11000,
+        durationMinutes: 90,
+        depositCents: 2500,
+        sortnum: 1,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Full balayage",
+        description: "Includes toner and blow-dry.",
+        bookingMode: "INSTANT",
+        priceMode: "FROM",
+        priceCents: 28000,
+        durationMinutes: 210,
+        depositCents: 5000,
+        sortnum: 2,
+      },
+      {
+        shopId: shop.id,
+        ownerUserId,
+        name: "Colour correction",
+        description: "Box dye, banding, or a colour that went wrong. Consult first.",
+        bookingMode: "INQUIRY",
+        priceMode: "QUOTE",
+        durationMinutes: 300,
+        depositPercent: 25,
+        sortnum: 3,
+      },
+    ],
+  });
+
+  await prisma.bookingCalendar.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: "main",
+      timezone: "America/Los_Angeles",
+      bufferAfterMinutes: 0,
+      minNoticeHours: 12,
+      maxAdvanceDays: 90,
+      availabilityRules: {
+        // Wed-Sun, 09:00-17:00
+        create: [3, 4, 5, 6, 0].map((weekday) => ({
+          weekday,
+          startTime: "09:00",
+          endTime: "17:00",
+        })),
+      },
+    },
+  });
+}
+
+async function main() {
+  await reset();
+  await seedTattoo();
+  await seedHair();
+  console.log(`Seeded /@${TATTOO_SLUG} (tattoo) and /@${HAIR_SLUG} (hair)`);
+  console.log(`  manage: /book/manage/${DEMO_CONFIRMED_TOKEN}`);
+  console.log(`  manage: /book/manage/${DEMO_INQUIRY_TOKEN}`);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

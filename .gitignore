@@ -1,0 +1,18 @@
+node_modules/
+.next/
+out/
+build/
+
+# Env — never commit. Staging-Totsuka has committed .env backups; don't repeat it.
+.env
+.env.*
+!.env.example
+
+# LocalDiskStore writes here in dev. Real media belongs in R2, never in git.
+public/media/
+
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+next-env.d.ts
+coverage/
