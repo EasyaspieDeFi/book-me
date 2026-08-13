@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import {
+  AA_NORMAL,
+  DEFAULT_THEME,
+  PRESETS,
+  ThemeSchema,
+  backgroundStyle,
+  contrastRatio,
+  fadeToward,
+  hexToRgb,
+  paletteFor,
+  parseTheme,
+  readableInk,
+  themeStyle,
+} from "@/lib/page/theme";
+
+/**
+ * The product's promise is that an artist can pick any background they like and
+ * still have a readable page. That promise is only worth as much as this file:
+ * the palette is derived, so it is asserted against colours nobody chose rather
+ * than against the ten presets someone already eyeballed.
+ */
+
+/** Deterministic pseudo-random colours — a failure has to be reproducible. */
+function* fuzzColors(count: number): Generator<string> {
+  let seed = 0x2f6e2b1;
+  for (let i = 0; i < count; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    yield `#${(seed & 0xffffff).toString(16).padStart(6, "0")}`;
+  }
+}
+
+describe("derived palette", () => {
+  it.each(PRESETS.map((p) => [p.label, p.theme] as const))(
+    "%s keeps body, muted and faint text above AA",
+    (_label, theme) => {
+      const p = paletteFor(theme);
+      expect(contrastRatio(p.ink, p.canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+      expect(contrastRatio(p.muted, p.canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+      expect(contrastRatio(p.faint, p.canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+    }
+  );
+
+  it("holds for 200 backgrounds nobody designed for", () => {
+    for (const background of fuzzColors(200)) {
+      const theme = ThemeSchema.parse({ ...DEFAULT_THEME, background });
+      const p = paletteFor(theme);
+
+      expect(contrastRatio(p.ink, p.canvas), `ink on ${background}`).toBeGreaterThanOrEqual(
+        AA_NORMAL
+      );
+      expect(contrastRatio(p.muted, p.canvas), `muted on ${background}`).toBeGreaterThanOrEqual(
+        AA_NORMAL
+      );
+      expect(contrastRatio(p.faint, p.canvas), `faint on ${background}`).toBeGreaterThanOrEqual(
+        AA_NORMAL
+      );
+    }
+  });
+
+  it("keeps a button's label readable on any accent", () => {
+    for (const accent of fuzzColors(200)) {
+      const theme = ThemeSchema.parse({ ...DEFAULT_THEME, accent });
+      const p = paletteFor(theme);
+      expect(contrastRatio(p.accentInk, p.accent), `label on ${accent}`).toBeGreaterThanOrEqual(
+        AA_NORMAL
+      );
+    }
+  });
+
+  it("picks light text on a dark ground and dark text on a light one", () => {
+    expect(readableInk(hexToRgb("#000000"))[0]).toBeGreaterThan(200);
+    expect(readableInk(hexToRgb("#ffffff"))[0]).toBeLessThan(60);
+  });
+
+  it("mutes as far as it can and no further", () => {
+    const bg = hexToRgb("#0c0c10");
+    const ink = readableInk(bg);
+    const muted = fadeToward(ink, bg, 0.35);
+    const faint = fadeToward(ink, bg, 0.6);
+
+    expect(contrastRatio(faint, bg)).toBeGreaterThanOrEqual(AA_NORMAL);
+    // Fading further has to actually fade: a floor that clamps everything back
+    // to full ink would pass the contrast assertions and look wrong.
+    expect(contrastRatio(faint, bg)).toBeLessThan(contrastRatio(muted, bg));
+  });
+
+  it("surfaces lift away from the canvas in both directions", () => {
+    const dark = paletteFor(ThemeSchema.parse({ ...DEFAULT_THEME, background: "#000000" }));
+    const light = paletteFor(ThemeSchema.parse({ ...DEFAULT_THEME, background: "#ffffff" }));
+
+    expect(dark.surface[0]).toBeGreaterThan(dark.canvas[0]);
+    expect(light.surface[0]).toBeLessThan(light.canvas[0]);
+  });
+});
+
+describe("theme parsing", () => {
+  it("falls back to the default for junk", () => {
+    expect(parseTheme(null)).toEqual(DEFAULT_THEME);
+    expect(parseTheme("nope")).toEqual(DEFAULT_THEME);
+    expect(parseTheme(42)).toEqual(DEFAULT_THEME);
+  });
+
+  it("keeps the good fields when one has gone bad", () => {
+    const theme = parseTheme({ background: "#123456", accent: "not-a-colour", font: "mono" });
+    expect(theme.background).toBe("#123456");
+    expect(theme.font).toBe("mono");
+    expect(theme.accent).toBe(DEFAULT_THEME.accent);
+  });
+
+  it("rejects a colour that isn't a hex triplet", () => {
+    // The value is interpolated into a style attribute, so anything that is not
+    // six hex digits is a potential escape from it.
+    expect(ThemeSchema.safeParse({ background: "red" }).success).toBe(false);
+    expect(ThemeSchema.safeParse({ background: "#fff" }).success).toBe(false);
+    expect(
+      ThemeSchema.safeParse({ background: '#000"><script>alert(1)</script>' }).success
+    ).toBe(false);
+  });
+
+  it("rejects a background image that could carry CSS out of the database", () => {
+    const bad = [
+      'https://x.test/a.jpg");background:url(evil',
+      "javascript:alert(1)",
+      "https://x.test/a.jpg') no-repeat",
+      "http://x.test/a.jpg", // http would be a mixed-content warning on a live page
+    ];
+    for (const backgroundImage of bad) {
+      expect(ThemeSchema.safeParse({ backgroundImage }).success, backgroundImage).toBe(false);
+    }
+    expect(ThemeSchema.safeParse({ backgroundImage: "/media/abc/def-cover.jpg" }).success).toBe(
+      true
+    );
+    expect(ThemeSchema.safeParse({ backgroundImage: "https://cdn.test/a.jpg" }).success).toBe(true);
+  });
+});
+
+describe("rendered style", () => {
+  it("emits every variable the public page paints from", () => {
+    const style = themeStyle(DEFAULT_THEME) as Record<string, string>;
+    for (const name of [
+      "--canvas",
+      "--surface",
+      "--line",
+      "--ink",
+      "--muted",
+      "--faint",
+      "--accent",
+      "--accent-ink",
+      "--corner",
+    ]) {
+      expect(style[name], name).toBeTruthy();
+    }
+    // "r g b" triplets, because Tailwind composes them with an alpha channel.
+    expect(style["--canvas"]).toMatch(/^\d{1,3} \d{1,3} \d{1,3}$/);
+  });
+
+  it("layers a texture over the base colour without dropping it", () => {
+    const theme = ThemeSchema.parse({ ...DEFAULT_THEME, effect: "stars" });
+    const background = String(backgroundStyle(theme).background);
+    expect(background).toContain("radial-gradient");
+    expect(background).toContain(theme.background);
+  });
+
+  it("puts the photo under a dimming layer, never over it", () => {
+    const theme = ThemeSchema.parse({
+      ...DEFAULT_THEME,
+      backgroundImage: "/media/x/y-background.jpg",
+      backgroundDim: 70,
+    });
+    const background = String(backgroundStyle(theme).background);
+    const photo = background.indexOf('url("/media/x/y-background.jpg")');
+    const scrim = background.lastIndexOf("linear-gradient(rgb(", photo);
+
+    // CSS paints the first layer on top, so the scrim has to precede the photo.
+    expect(photo).toBeGreaterThan(-1);
+    expect(scrim).toBeGreaterThan(-1);
+    expect(scrim).toBeLessThan(photo);
+    expect(background).toContain("0.7");
+  });
+});

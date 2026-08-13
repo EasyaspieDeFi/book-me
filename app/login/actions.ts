@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { BRAND } from "@/lib/brand";
 import { sendEmail } from "@/lib/email/send";
 import { generateToken, hashToken, loginTokenExpiry, LOGIN_TOKEN_TTL_MINUTES } from "@/lib/auth/tokens";
 import { pruneExpiredAuth } from "@/lib/auth/session";
@@ -49,7 +50,10 @@ export async function requestMagicLink(input: unknown): Promise<LoginResult> {
     const link = `${appUrl()}/login/verify?token=${token}`;
     await sendEmail({
       to: email,
-      subject: "Your book-me sign-in link",
+      subject: `Your ${BRAND.name} sign-in link`,
+      // Without this the preview line in the inbox is the URL, which reads as
+      // phishing on exactly the email people are most wary of.
+      preheader: `Works once, expires in ${LOGIN_TOKEN_TTL_MINUTES} minutes.`,
       text: [
         "Tap to sign in:",
         "",

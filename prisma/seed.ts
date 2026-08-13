@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { templateFor } from "@/lib/onboarding/templates";
+import { PRESETS } from "@/lib/page/theme";
+import { CONTENT_VERSION, HeaderSchema } from "@/lib/page/content";
 
 /**
  * Two shops, one per trade, because the whole design bet is that a single
@@ -21,6 +23,25 @@ const SEED_EMAILS = ["lucy@example.com", "mar@example.com", "rio@example.com"];
 // shape check a real token does (see lib/booking/token.ts).
 const DEMO_CONFIRMED_TOKEN = "demo-confirmed-0000000000000000";
 const DEMO_INQUIRY_TOKEN = "demo-inquiry-00000000000000000";
+
+/**
+ * Builds a page's contentJson. The demo shops each take a different preset —
+ * including a light one — so the palette derivation is exercised against real
+ * pages rather than only in tests.
+ */
+function content(
+  presetId: string,
+  header: Partial<import("@/lib/page/content").Header>,
+  sections: unknown[]
+) {
+  const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
+  return {
+    version: CONTENT_VERSION,
+    theme: preset.theme,
+    header: HeaderSchema.parse(header),
+    sections,
+  } as object;
+}
 
 async function reset() {
   // Deleting the shop cascades to pages, services, calendars, bookings and
@@ -65,9 +86,45 @@ async function seedTattoo() {
       bio: "Fine-line and blackwork. Portland, OR. Books open for fall.",
       instagramHandle: "lucy.ink",
       isPublished: true,
+      contentJson: content(
+        "ink",
+        { layout: "cover", tagline: "Fine-line & blackwork · Portland" },
+        [
+          {
+            id: "ann",
+            type: "announcement",
+            enabled: true,
+            text: "Books open for October. Flash days on the last Sunday of the month.",
+            emoji: "\u2728",
+          },
+          { id: "portfolio", type: "portfolio", enabled: true, title: "Recent work" },
+          { id: "services", type: "services", enabled: true, title: null },
+          {
+            id: "faq",
+            type: "faq",
+            enabled: true,
+            title: "Before you book",
+            items: [
+              { q: "Do you take walk-ins?", a: "Only on flash days. Everything else is booked ahead." },
+              { q: "Is the deposit refundable?", a: "It comes off your final price. It is non-refundable if you cancel inside 48 hours." },
+              { q: "Can I bring a friend?", a: "One person is fine. The studio is small." },
+            ],
+          },
+          {
+            id: "links",
+            type: "links",
+            enabled: true,
+            title: null,
+            items: [
+              { label: "Aftercare instructions", url: "https://example.com/aftercare", emoji: "\ud83e\ude79" },
+              { label: "Studio address", url: "https://example.com/studio", emoji: "\ud83d\udccd" },
+            ],
+          },
+        ]
+      ),
       portfolioItems: {
         create: [1, 2, 3, 4, 5, 6].map((n, i) => ({
-          imageUrl: `/placeholder/${n}.jpg`,
+          imageUrl: `/stock/tattoo/${n}.jpg`,
           sortnum: i,
         })),
       },
@@ -239,9 +296,31 @@ async function seedHair() {
       bio: "Colour specialist — balayage, corrections, curly cuts. Oakland, CA.",
       instagramHandle: "salon.mar",
       isPublished: true,
+      contentJson: content(
+        "sage",
+        { layout: "card", tagline: "Colour specialist · Oakland" },
+        [
+          { id: "services", type: "services", enabled: true, title: "The menu" },
+          { id: "portfolio", type: "portfolio", enabled: true, title: "Recent colour" },
+          {
+            id: "quote",
+            type: "quote",
+            enabled: true,
+            text: "First time in years I have left a salon with the colour I actually asked for.",
+            attribution: "Danielle, client since 2024",
+          },
+          {
+            id: "text",
+            type: "text",
+            enabled: true,
+            title: "Patch tests",
+            body: "If you are new to me and booking colour, I need to patch test you at least 48 hours before your appointment. It takes five minutes and you can drop in any afternoon.",
+          },
+        ]
+      ),
       portfolioItems: {
-        create: [7, 8, 1, 4].map((n, i) => ({
-          imageUrl: `/placeholder/${n}.jpg`,
+        create: [1, 2, 3, 4, 5, 6].map((n, i) => ({
+          imageUrl: `/stock/hair/${n}.jpg`,
           sortnum: i,
         })),
       },
@@ -352,9 +431,25 @@ async function seedNails() {
       bio: "Gel, acrylics and hand-painted art. Denver, CO.",
       instagramHandle: "nails.by.rio",
       isPublished: true,
+      contentJson: content(
+        "bubblegum",
+        { layout: "centered", tagline: "Gel \u00b7 acrylic \u00b7 hand-painted" },
+        [
+          { id: "portfolio", type: "portfolio", enabled: true, title: "Sets" },
+          { id: "services", type: "services", enabled: true, title: null },
+          { id: "div", type: "divider", enabled: true, style: "sparkle" },
+          {
+            id: "text",
+            type: "text",
+            enabled: true,
+            title: "Coming to your appointment",
+            body: "Please arrive with bare nails if you can. If you are coming out of another set, book the soak-off alongside so there is time.",
+          },
+        ]
+      ),
       portfolioItems: {
-        create: [3, 5, 2, 8, 6].map((n, i) => ({
-          imageUrl: `/placeholder/${n}.jpg`,
+        create: [1, 2, 3, 4, 5, 6].map((n, i) => ({
+          imageUrl: `/stock/nails/${n}.jpg`,
           sortnum: i,
         })),
       },

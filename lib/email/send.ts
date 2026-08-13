@@ -1,3 +1,6 @@
+import { BRAND } from "@/lib/brand";
+import { brandedEmailHtml, textToHtml } from "./brand";
+
 /**
  * Outbound email.
  *
@@ -10,7 +13,10 @@ export type Email = {
   to: string;
   subject: string;
   text: string;
+  /** Supply only to override the branded shell built from `text`. */
   html?: string;
+  /** The inbox preview line. Defaults to the first line of `text`. */
+  preheader?: string;
 };
 
 export type SendResult = { delivered: boolean; via: "resend" | "console"; id?: string };
@@ -20,7 +26,7 @@ function enabled(): boolean {
 }
 
 function fromAddress(): string {
-  return process.env.EMAIL_FROM || "book-me <onboarding@resend.dev>";
+  return process.env.EMAIL_FROM || `${BRAND.name} <onboarding@resend.dev>`;
 }
 
 export async function sendEmail(email: Email): Promise<SendResult> {
@@ -53,8 +59,16 @@ export async function sendEmail(email: Email): Promise<SendResult> {
       from: fromAddress(),
       to: [email.to],
       subject: email.subject,
+      // Both parts, always. The text body stays the source of truth — the HTML
+      // half is generated from it here rather than at each call site, so a
+      // message can never ship with the two halves saying different things.
       text: email.text,
-      ...(email.html ? { html: email.html } : {}),
+      html:
+        email.html ??
+        brandedEmailHtml({
+          body: textToHtml(email.text),
+          preheader: email.preheader ?? email.text.split("\n")[0],
+        }),
     }),
   });
 

@@ -5,11 +5,12 @@ import { prisma } from "@/lib/db";
 import { getArtist } from "@/lib/auth/session";
 import { getFunnel } from "@/lib/analytics/funnel";
 import { daysAgo, requestNow } from "@/lib/now";
+import { Wordmark } from "@/components/brand/Wordmark";
 import { BookingCard, type DashboardBooking } from "./BookingCard";
 import { signOut } from "./actions";
 
 export const metadata: Metadata = {
-  title: "Dashboard — book-me",
+  title: "Dashboard",
   robots: { index: false, follow: false },
 };
 
@@ -93,6 +94,9 @@ export default async function DashboardPage() {
           <h1 className="mt-1.5 font-display text-[32px] leading-tight tracking-tight">Bookings</h1>
         </div>
         <div className="flex shrink-0 items-center gap-3">
+          <Link href="/dashboard/design" className="text-[12.5px] text-muted underline underline-offset-4">
+            Your page
+          </Link>
           <Link href="/dashboard/settings" className="text-[12.5px] text-muted underline underline-offset-4">
             Settings
           </Link>
@@ -115,13 +119,17 @@ export default async function DashboardPage() {
       <Group title="Upcoming" empty="No upcoming bookings." bookings={upcoming.map(toCard)} />
       <Group title="Past" empty="Nothing yet." bookings={past.map(toCard)} />
 
-      <footer className="mt-12 text-center">
+      {/* The dashboard header carries the *shop's* name, not ours — this is
+          the artist's workspace, and our identity sits at the bottom of it in
+          the same quiet register as the badge on their public page. */}
+      <footer className="mt-12 flex flex-col items-center gap-4">
         <Link
           href={`/@${artist.shopSlug}`}
           className="text-[11px] uppercase tracking-eyebrow text-faint"
         >
           View your page
         </Link>
+        <Wordmark className="text-faint" />
       </footer>
     </main>
   );

@@ -41,7 +41,9 @@ export async function POST(request: NextRequest) {
   if (!form) return NextResponse.json({ error: "Bad upload." }, { status: 400 });
 
   const file = form.get("file");
-  const target = form.get("target") === "avatar" ? "avatar" : "portfolio";
+  const requested = String(form.get("target") ?? "");
+  const target = (["avatar", "cover", "background"] as const).find((t) => t === requested)
+    ?? "portfolio";
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file received." }, { status: 400 });
@@ -93,6 +95,15 @@ export async function POST(request: NextRequest) {
     if (target === "avatar") {
       const url = await store.put(`${base}-avatar.jpg`, processed.grid, "image/jpeg");
       await prisma.page.update({ where: { id: page.id }, data: { avatarUrl: url } });
+      return NextResponse.json({ ok: true, target, url });
+    }
+
+    // Cover and background art belong to the page's design, which lives in
+    // contentJson. The URL is returned rather than written here: the editor
+    // holds a draft of that JSON, and a write from this route would be
+    // overwritten by the next autosave a moment later.
+    if (target === "cover" || target === "background") {
+      const url = await store.put(`${base}-${target}.jpg`, processed.full, "image/jpeg");
       return NextResponse.json({ ok: true, target, url });
     }
 

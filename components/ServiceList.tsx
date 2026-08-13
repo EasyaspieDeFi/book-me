@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatCents, formatDuration, formatServicePrice, resolveDepositCents } from "@/lib/money";
 
-type Service = {
+export type Service = {
   id: string;
   name: string;
   description: string | null;
@@ -17,49 +17,64 @@ type Service = {
  * The two booking modes are visually distinct because they promise different
  * things: INSTANT holds a real slot now, INQUIRY starts a conversation that
  * ends in a quote. Blurring them is how clients end up surprised.
+ *
+ * Each service is a card rather than a table row — on a phone, a row with a
+ * price at one edge and a button at the other forces the eye across dead space,
+ * and the tap target ends up smaller than the thing it sits in.
  */
-function ServiceRow({ service, handle }: { service: Service; handle: string }) {
+function ServiceCard({
+  service,
+  handle,
+  actionClass,
+}: {
+  service: Service;
+  handle: string;
+  /** The page theme's button shape and fill; omitted on product surfaces. */
+  actionClass?: string;
+}) {
   const price = formatServicePrice(service);
   const deposit = resolveDepositCents(service);
   const isInstant = service.bookingMode === "INSTANT";
-
-  const meta = [
-    isInstant ? formatDuration(service.durationMinutes) : "Duration set after quote",
-    deposit !== null && deposit > 0 ? `${formatCents(deposit)} deposit` : null,
-  ].filter(Boolean);
 
   return (
     <li>
       <Link
         href={`/${handle}/book/${service.id}`}
-        className="group flex items-start justify-between gap-5 border-t border-line py-5 transition-colors duration-200 ease-out active:bg-surface/60"
+        className="group block rounded-card border border-line bg-surface/60 p-4 transition-all duration-200 ease-out hover:border-line-strong hover:bg-surface active:scale-[0.99]"
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2.5">
-            <h3 className="text-[17px] font-medium leading-tight tracking-tight">{service.name}</h3>
-            {!isInstant && (
-              <span className="shrink-0 text-[10px] uppercase tracking-eyebrow text-faint">
-                Quote
-              </span>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="text-heading font-medium">{service.name}</h3>
+            {service.description && (
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
+                {service.description}
+              </p>
             )}
           </div>
-
-          {service.description && (
-            <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{service.description}</p>
-          )}
-
-          <p className="tabular mt-2 text-[12.5px] text-faint">{meta.join(" · ")}</p>
+          <span className="tabular shrink-0 text-[15px] font-medium">
+            {price ?? <span className="text-muted">Quote</span>}
+          </span>
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2.5">
-          <span className="tabular whitespace-nowrap text-[15px] font-medium">
-            {price ?? <span className="text-muted">—</span>}
-          </span>
+        <div className="mt-3.5 flex items-center justify-between gap-3">
+          <p className="tabular min-w-0 truncate text-[12.5px] text-faint">
+            {[
+              isInstant ? formatDuration(service.durationMinutes) : "Time set after quote",
+              deposit !== null && deposit > 0 ? `${formatCents(deposit)} deposit` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+
           <span
             className={
               isInstant
-                ? "rounded-full bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink transition-opacity duration-200 ease-out group-active:opacity-80"
-                : "rounded-full border border-line px-4 py-1.5 text-[13px] font-medium text-ink transition-colors duration-200 ease-out group-active:border-muted"
+                ? `shrink-0 px-4 py-1.5 text-[13px] font-medium transition-opacity duration-200 ease-out group-hover:opacity-90 ${
+                    actionClass ?? "rounded-full bg-ink text-canvas"
+                  }`
+                : `shrink-0 border border-line-strong px-4 py-1.5 text-[13px] font-medium text-ink transition-colors duration-200 ease-out group-hover:border-muted ${
+                    actionClass ? "rounded-[var(--corner)]" : "rounded-full"
+                  }`
             }
           >
             {isInstant ? "Book" : "Inquire"}
@@ -70,15 +85,26 @@ function ServiceRow({ service, handle }: { service: Service; handle: string }) {
   );
 }
 
-export function ServiceList({ services, handle }: { services: Service[]; handle: string }) {
+export function ServiceList({
+  services,
+  handle,
+  title = "Services",
+  actionClass,
+}: {
+  services: Service[];
+  handle: string;
+  /** Artists rename this — "The menu", "Prices", "What I do". */
+  title?: string;
+  actionClass?: string;
+}) {
   if (services.length === 0) return null;
 
   return (
-    <section id="services" aria-label="Services" className="mt-14 scroll-mt-6">
-      <h2 className="font-display text-[11px] uppercase tracking-eyebrow text-faint">Services</h2>
-      <ul className="mt-4 border-b border-line">
+    <section id="services" className="mt-12 scroll-mt-6">
+      <h2 className="font-page-display text-micro uppercase tracking-eyebrow text-faint">{title}</h2>
+      <ul className="mt-4 flex flex-col gap-2.5">
         {services.map((service) => (
-          <ServiceRow key={service.id} service={service} handle={handle} />
+          <ServiceCard key={service.id} service={service} handle={handle} actionClass={actionClass} />
         ))}
       </ul>
     </section>

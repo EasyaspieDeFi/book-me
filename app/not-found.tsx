@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/brand/Wordmark";
+import { BRAND } from "@/lib/brand";
 
 /**
  * A mistyped handle is the most likely way to land here, and the person doing
@@ -9,6 +11,8 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 pb-16">
+      <Wordmark className="mb-9 text-muted" />
+
       <p className="text-[11px] uppercase tracking-eyebrow text-faint">Not found</p>
 
       <h1 className="mt-4 font-display text-[34px] leading-tight tracking-tight">
@@ -24,7 +28,7 @@ export default function NotFound() {
           href="/"
           className="flex h-12 items-center justify-center rounded-full border border-line text-[15px] font-medium transition-colors duration-200 ease-out active:border-muted"
         >
-          What is book-me?
+          What is {BRAND.name}?
         </Link>
         <Link
           href="/signup"

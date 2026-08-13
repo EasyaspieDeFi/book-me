@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Image from "next/image";
-import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { parseHandle } from "@/lib/handle";
 import { track, utmFromSearchParams } from "@/lib/analytics/track";
-import { PortfolioGrid } from "@/components/PortfolioGrid";
-import { ServiceList } from "@/components/ServiceList";
+import { parseContent } from "@/lib/page/content";
+import { backgroundStyle, themeStyle } from "@/lib/page/theme";
+import { PoweredBadge } from "@/components/brand/PoweredBadge";
+import { PageHeader } from "@/components/page/PageHeader";
+import { SectionView, type SectionData } from "@/components/page/sections";
 import { StickyBookBar } from "@/components/StickyBookBar";
 
 type Params = { handle: string };
@@ -35,7 +36,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   if (!page) return { title: "Not found" };
 
   return {
-    title: page.displayName,
+    // `absolute` opts out of the root layout's "%s — book-me" template. A
+    // client who taps an artist's link should see the artist's name in the tab
+    // and nothing else; our name appears once, in the badge at the bottom.
+    title: { absolute: page.displayName },
     description: page.bio ?? undefined,
     openGraph: {
       title: page.displayName,
@@ -64,92 +68,51 @@ export default async function PublicPage({
     utm: utmFromSearchParams(await searchParams),
   });
 
+  const content = parseContent(page.contentJson);
+  const { theme, header, sections } = content;
+
   const services = page.shop.services;
   const hasInstant = services.some((s) => s.bookingMode === "INSTANT");
+  const cta = header.ctaLabel || (hasInstant ? "Book now" : "Request a booking");
+
+  const data: SectionData = {
+    theme,
+    handle: `@${page.slug}`,
+    services,
+    portfolio: page.portfolioItems.map((item) => ({
+      id: item.id,
+      imageUrl: item.imageUrl,
+      caption: item.caption,
+    })),
+  };
 
   return (
-    // Bottom padding clears the sticky bar so the footer is never trapped under it.
-    <main className="mx-auto min-h-dvh max-w-md pb-28">
-      <header className="px-5 pt-12">
-        <div className="flex items-center gap-4">
-          {page.avatarUrl ? (
-            <Image
-              src={page.avatarUrl}
-              alt=""
-              width={72}
-              height={72}
-              className="size-[72px] rounded-full object-cover ring-1 ring-line"
-            />
-          ) : (
-            <div
-              aria-hidden
-              className="flex size-[72px] items-center justify-center rounded-full bg-surface font-display text-[28px] ring-1 ring-line"
-            >
-              {page.displayName.charAt(0)}
-            </div>
-          )}
+    // The theme is eight CSS variables on this wrapper. Every `bg-canvas` and
+    // `text-muted` below repaints from them, so no component knows it is themed.
+    <div style={themeStyle(theme)} className="min-h-dvh font-page-body">
+      <div aria-hidden className="fixed inset-0 -z-10" style={backgroundStyle(theme)} />
 
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-[34px] leading-[1.05] tracking-tight">
-              {page.displayName}
-            </h1>
-            {page.instagramHandle && (
-              <a
-                href={`https://instagram.com/${page.instagramHandle}`}
-                className="mt-0.5 inline-block text-[13px] text-faint transition-colors duration-200 ease-out active:text-muted"
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                @{page.instagramHandle}
-              </a>
-            )}
-          </div>
-        </div>
+      <main className="mx-auto min-h-dvh max-w-md pb-28">
+        <PageHeader
+          header={header}
+          theme={theme}
+          displayName={page.displayName}
+          bio={page.bio}
+          instagramHandle={page.instagramHandle}
+          avatarUrl={page.avatarUrl}
+          trade={page.shop.trade}
+          fallbackCoverUrl={page.portfolioItems[0]?.imageUrl ?? null}
+          ctaLabel={cta}
+        />
 
-        {page.bio && (
-          <p className="mt-5 text-[15px] leading-relaxed text-muted">{page.bio}</p>
-        )}
+        {sections.map((section) => (
+          <SectionView key={section.id} section={section} data={data} />
+        ))}
 
-        {services.length > 0 && (
-          <div className="mt-6 flex items-center gap-2.5">
-            <a
-              href="#services"
-              className="flex h-11 flex-1 items-center justify-center rounded-full bg-accent text-[15px] font-medium text-accent-ink transition-opacity duration-200 ease-out active:opacity-85"
-            >
-              {hasInstant ? "Book now" : "Request a booking"}
-            </a>
-            {page.instagramHandle && (
-              <a
-                href={`https://instagram.com/${page.instagramHandle}`}
-                rel="noopener noreferrer"
-                target="_blank"
-                className="flex h-11 items-center justify-center rounded-full border border-line px-5 text-[15px] font-medium transition-colors duration-200 ease-out active:border-muted"
-              >
-                Instagram
-              </a>
-            )}
-          </div>
-        )}
-      </header>
+        <PoweredBadge />
 
-      <PortfolioGrid items={page.portfolioItems} />
-
-      <div className="px-5">
-        <ServiceList services={services} handle={`@${page.slug}`} />
-      </div>
-
-      {/* Free-tier badge. This is the growth loop — artists find the product by
-          tapping it on each other's pages — so it is deliberately not subtle. */}
-      <footer className="mt-14 px-5 text-center">
-        <Link
-          href="/"
-          className="text-[11px] uppercase tracking-eyebrow text-faint transition-colors duration-200 ease-out active:text-muted"
-        >
-          Booked with <span className="text-muted">book-me</span>
-        </Link>
-      </footer>
-
-      {services.length > 0 && <StickyBookBar label={hasInstant ? "Book now" : "Request a booking"} />}
-    </main>
+        {services.length > 0 && <StickyBookBar label={cta} />}
+      </main>
+    </div>
   );
 }

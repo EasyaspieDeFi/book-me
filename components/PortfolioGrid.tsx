@@ -8,12 +8,14 @@ type Item = { id: string; imageUrl: string; caption: string | null };
 const INITIAL = 9;
 
 /**
- * Portfolio comes before the service menu on purpose — both trades sell on
- * visuals, and the page is almost always opened from an Instagram bio.
+ * The work, in a grid.
  *
- * But an unbounded grid buries the services: fourteen photos on a phone is
- * roughly 1600px of scroll before a client sees anything bookable. So the grid
- * caps at nine and the rest is one tap away.
+ * Capped at nine because an unbounded grid buries the services — fourteen
+ * photos on a phone is roughly 1600px of scroll before a client sees anything
+ * bookable. The rest is one tap away.
+ *
+ * The first photo is used as the page hero above, so it is skipped here; the
+ * grid would otherwise open with the image the visitor just scrolled past.
  */
 export function PortfolioGrid({ items }: { items: Item[] }) {
   const [expanded, setExpanded] = useState(false);
@@ -25,8 +27,10 @@ export function PortfolioGrid({ items }: { items: Item[] }) {
   const showOverlay = !expanded && hidden > 0;
 
   return (
-    <section aria-label="Portfolio" className="mt-8">
-      <div className="grid grid-cols-3 gap-[3px]">
+    <section aria-label="Portfolio" className="mt-10">
+      <h2 className="px-5 text-micro uppercase tracking-eyebrow text-faint">Recent work</h2>
+
+      <div className="mt-4 grid grid-cols-3 gap-[3px]">
         {visible.map((item, i) => {
           const isLast = showOverlay && i === visible.length - 1;
           return (
@@ -35,18 +39,16 @@ export function PortfolioGrid({ items }: { items: Item[] }) {
                 src={item.imageUrl}
                 alt={item.caption ?? ""}
                 fill
-                // Three columns inside a max-w-md column, so images never need
-                // to be wider than roughly a third of a phone screen.
                 sizes="(max-width: 448px) 33vw, 149px"
-                className="object-cover"
-                // The first row is the largest contentful paint on this page.
+                className="object-cover transition-transform duration-500 ease-out hover:scale-[1.04]"
                 priority={i < 3}
+                unoptimized
               />
               {isLast && (
                 <button
                   type="button"
                   onClick={() => setExpanded(true)}
-                  className="absolute inset-0 flex items-center justify-center bg-canvas/55 text-lg font-medium backdrop-blur-[2px] transition-colors duration-300 ease-out active:bg-canvas/75"
+                  className="absolute inset-0 flex items-center justify-center bg-canvas/60 text-[17px] font-medium backdrop-blur-[2px] transition-colors duration-300 ease-out active:bg-canvas/75"
                 >
                   +{hidden}
                   <span className="sr-only"> more photos</span>

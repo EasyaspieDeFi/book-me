@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { BRAND } from "@/lib/brand";
 import { validateHandle } from "@/lib/handle";
 import { templateFor } from "@/lib/onboarding/templates";
 import { sendEmail } from "@/lib/email/send";
@@ -135,7 +136,8 @@ export async function createShop(input: unknown): Promise<SignupResult> {
 
   await sendEmail({
     to: data.email,
-    subject: "Your book-me page is ready",
+    subject: `Your ${BRAND.name} page is ready`,
+    preheader: "Tap the link inside to finish setting it up.",
     text: [
       `${data.displayName} is set up at ${appUrl()}/@${handle.slug}`,
       "",

@@ -8,7 +8,7 @@ import { HoursEditor, PageSettings, ServiceEditor } from "./SettingsClient";
 import { PortfolioEditor } from "./PortfolioEditor";
 
 export const metadata: Metadata = {
-  title: "Settings — book-me",
+  title: "Settings",
   robots: { index: false, follow: false },
 };
 
@@ -48,9 +48,14 @@ export default async function SettingsPage() {
     <main className="mx-auto min-h-dvh max-w-md px-5 pb-20 pt-10">
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="font-display text-[32px] leading-tight tracking-tight">Settings</h1>
-        <Link href="/dashboard" className="shrink-0 text-[13px] text-muted underline underline-offset-4">
-          Bookings
-        </Link>
+        <nav className="flex shrink-0 gap-4 text-[13px] text-muted">
+          <Link href="/dashboard/design" className="underline underline-offset-4">
+            Your page
+          </Link>
+          <Link href="/dashboard" className="underline underline-offset-4">
+            Bookings
+          </Link>
+        </nav>
       </header>
 
       <Section title="Your page">

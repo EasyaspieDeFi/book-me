@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
+import { BRAND, BRAND_VIOLET, markDataUri } from "@/lib/brand";
 import { parseHandle } from "@/lib/handle";
 import { tradeLabel } from "@/lib/trades";
 
@@ -57,9 +58,11 @@ export default async function Image({ params }: { params: Promise<{ handle: stri
             background: "#0a0a0c",
             color: "#fafaf9",
             fontSize: 56,
+            gap: 24,
           }}
         >
-          book-me
+          <img src={markDataUri({ size: 56, color: BRAND_VIOLET })} width={56} height={56} alt="" />
+          {BRAND.name}
         </div>
       ),
       size
@@ -144,6 +147,24 @@ export default async function Image({ params }: { params: Promise<{ handle: stri
             }}
           >
             {bookable ? "Book now" : "Request a booking"}
+          </div>
+
+          {/* Attribution, at the weight the badge on the page itself carries.
+              This card is pasted into DMs by the artist's own clients — the
+              mark travelling with it is the loop working, but the artist's
+              name has to stay the loudest thing on the card. */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              marginTop: 44,
+              fontSize: 20,
+              color: "#6e6d7c",
+            }}
+          >
+            <img src={markDataUri({ size: 22, color: "#6e6d7c" })} width={22} height={22} alt="" />
+            {BRAND.name}
           </div>
         </div>
       </div>
