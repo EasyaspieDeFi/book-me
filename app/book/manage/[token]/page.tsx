@@ -16,8 +16,13 @@ import { canCancelStatus, canRescheduleStatus } from "@/lib/booking/status";
 type Params = { token: string };
 
 // A manage link must never be indexed or previewed — the token is the credential.
+//
+// `absolute` opts out of the root layout's "%s — book-me" template. A client
+// opens this from an email about their own appointment with their own artist;
+// our name in their tab is noise at best, and at worst reads as though the
+// booking is with us rather than with them.
 export const metadata: Metadata = {
-  title: "Your booking",
+  title: { absolute: "Your booking" },
   robots: { index: false, follow: false },
 };
 
