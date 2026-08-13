@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { handleLabel } from "@/lib/brand";
 import { generateToken, hashToken, loginTokenExpiry, LOGIN_TOKEN_TTL_MINUTES } from "@/lib/auth/tokens";
 
 /**
@@ -51,7 +52,7 @@ async function main() {
   const shop = user.memberships[0].shop;
 
   console.log("");
-  console.log(`  ${shop.name} — book.me/@${shop.slug}`);
+  console.log(`  ${shop.name} — ${handleLabel(shop.slug)}`);
   console.log("");
   console.log(`  ${base}/login/verify?token=${token}`);
   console.log("");

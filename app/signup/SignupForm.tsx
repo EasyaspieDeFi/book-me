@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Image from "next/image";
+import { BRAND, handleLabel } from "@/lib/brand";
 import { suggestHandle } from "@/lib/handle";
 import { TRADES, TRADE_ORDER } from "@/lib/trades";
 import { PhonePreview } from "@/components/marketing/PhonePreview";
@@ -139,7 +140,7 @@ export function SignupForm() {
         <PhonePreview
           photo={art.cover}
           name={displayName.trim() || TRADES[trade].namePlaceholder}
-          tagline={effectiveHandle ? `book.me/@${effectiveHandle}` : TRADES[trade].label}
+          tagline={effectiveHandle ? handleLabel(effectiveHandle) : TRADES[trade].label}
           grid={art.grid}
           className="scale-[0.82] origin-top"
         />
@@ -182,7 +183,7 @@ export function SignupForm() {
           <label className="block">
             <span className="text-[13px] text-muted">Your link</span>
             <div className="mt-1.5 flex items-center rounded-field border border-line bg-surface px-3.5 focus-within:border-accent">
-              <span className="text-[16px] text-faint">book.me/@</span>
+              <span className="text-[16px] text-faint">{BRAND.handlePrefix}</span>
               <input
                 name="handle"
                 required

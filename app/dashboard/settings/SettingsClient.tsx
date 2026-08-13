@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { handleLabel } from "@/lib/brand";
 import { formatCents } from "@/lib/money";
 import { blockDate, savePage, saveService, setServiceActive, saveHours, unblockDate } from "./actions";
 
@@ -113,7 +114,7 @@ export function PageSettings({ page }: { page: PageRow }) {
         <span>
           <span className="block text-[15px]">{published ? "Live" : "Hidden"}</span>
           <span className="mt-0.5 block text-[12.5px] text-muted">
-            {published ? `book.me/@${page.slug} is public` : "Nobody can see your page yet"}
+            {published ? `${handleLabel(page.slug)} is public` : "Nobody can see your page yet"}
           </span>
         </span>
         <span
