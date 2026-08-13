@@ -40,20 +40,28 @@ export const BRAND_PAPER = "#fafafc";
  * The stub: a ticket with its tear line off-centre.
  *
  * Drawn on a 24×24 grid as one closed path so it survives as a silhouette at
- * favicon size, where the tear line is the first thing to disappear. The two
- * notches are the load-bearing detail — they are what separates this from a
- * rounded rectangle at 16px, and they are why the tear sits at x=8.5 rather
- * than at the centre: an off-centre stub reads as a torn ticket, a centred one
- * reads as a folded card.
+ * favicon size, where the tear line is the first thing to disappear. The tear
+ * sits at x=9 rather than at the centre because an off-centre split reads as a
+ * torn ticket and a centred one reads as a folded card.
+ *
+ * The two numbers that were tuned by eye, against renders at 16/24/40/120px:
+ *
+ * - **Notch radius 1.75.** Deeper (2.2+) and the two bites meet in the middle,
+ *   turning the silhouette into a bowtie. Shallower and they vanish below 24px,
+ *   leaving a plain rounded rectangle — which is the one thing the mark cannot
+ *   be, since it has to be findable in a tab strip full of them.
+ * - **Body 20×15 with a 2.8 corner.** Squarer than a real ticket. A true
+ *   ticket's proportions read as a pill once the corners are rounded enough to
+ *   sit beside Inter.
  *
  * Winding is clockwise, so every convex corner is sweep-flag 1 and every
  * concave notch is sweep-flag 0. Keep it that way if you edit this.
  */
 export const MARK_PATH =
-  "M5 6h1.3a2.2 2.2 0 0 0 4.4 0H19a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-8.3a2.2 2.2 0 0 0-4.4 0H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z";
+  "M4.8 4.5H7.25a1.75 1.75 0 0 0 3.5 0H19.2a2.8 2.8 0 0 1 2.8 2.8V16.7a2.8 2.8 0 0 1-2.8 2.8H10.75a1.75 1.75 0 0 0-3.5 0H4.8a2.8 2.8 0 0 1-2.8-2.8V7.3a2.8 2.8 0 0 1 2.8-2.8Z";
 
 /** The tear, as a separate stroke so callers can drop it at small sizes. */
-export const MARK_TEAR = { x: 8.5, y1: 8.6, y2: 15.4 } as const;
+export const MARK_TEAR = { x: 9, y1: 7.2, y2: 16.8 } as const;
 
 export const MARK_VIEWBOX = "0 0 24 24";
 

@@ -43,12 +43,40 @@ function content(
   } as object;
 }
 
-async function reset() {
+const FORCE = process.argv.includes("--force");
+
+/**
+ * Which demo shops may be (re)created.
+ *
+ * These pages are reachable on the running service, so someone can open the
+ * design editor and customise one — and re-seeding would delete it along with
+ * any uploaded cover, theme and blocks, because seeding is a destructive
+ * recreate. Existing shops are therefore skipped unless `--force` is passed.
+ *
+ *   npm run db:seed            # only creates what is missing
+ *   npm run db:seed -- --force # wipes and recreates all three
+ */
+async function claimable(): Promise<Set<string>> {
+  const all = [TATTOO_SLUG, HAIR_SLUG, NAILS_SLUG];
+  const existing = await prisma.shop.findMany({
+    where: { slug: { in: all } },
+    select: { slug: true },
+  });
+  const taken = new Set(existing.map((s) => s.slug));
+
+  if (!FORCE) {
+    for (const slug of taken) {
+      console.log(`  skipped @${slug} — already exists (use --force to recreate)`);
+    }
+    return new Set(all.filter((slug) => !taken.has(slug)));
+  }
+
   // Deleting the shop cascades to pages, services, calendars, bookings and
   // memberships — but NOT to users, which a membership only references. They
   // have to go explicitly or the next run collides on User.email.
-  await prisma.shop.deleteMany({ where: { slug: { in: [TATTOO_SLUG, HAIR_SLUG, NAILS_SLUG] } } });
+  await prisma.shop.deleteMany({ where: { slug: { in: all } } });
   await prisma.user.deleteMany({ where: { email: { in: SEED_EMAILS } } });
+  return new Set(all);
 }
 
 async function seedTattoo() {
@@ -488,11 +516,16 @@ async function seedNails() {
 }
 
 async function main() {
-  await reset();
-  await seedTattoo();
-  await seedHair();
-  await seedNails();
-  console.log(`Seeded /@${TATTOO_SLUG} (tattoo), /@${HAIR_SLUG} (hair), /@${NAILS_SLUG} (nails)`);
+  const allowed = await claimable();
+  if (allowed.has(TATTOO_SLUG)) await seedTattoo();
+  if (allowed.has(HAIR_SLUG)) await seedHair();
+  if (allowed.has(NAILS_SLUG)) await seedNails();
+  const created = [...allowed];
+  console.log(
+    created.length
+      ? `Seeded ${created.map((s) => `/@${s}`).join(", ")}`
+      : "Nothing to seed — all demo shops already exist."
+  );
   console.log(`  manage: /book/manage/${DEMO_CONFIRMED_TOKEN}`);
   console.log(`  manage: /book/manage/${DEMO_INQUIRY_TOKEN}`);
 }

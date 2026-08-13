@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { looksLikeManageToken } from "@/lib/booking/token";
+import { parseContent } from "@/lib/page/content";
+import { backgroundStyle, themeStyle } from "@/lib/page/theme";
 import { prisma } from "@/lib/db";
 import { getAvailability } from "@/lib/booking/availability";
 import { formatCents, formatDuration } from "@/lib/money";
@@ -19,14 +21,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// Semantic tokens, not Tailwind's literal palette: this screen now carries the
+// artist's theme, and a fixed `text-emerald-400` that reads fine on near-black
+// disappears on a page whose owner picked a pale background.
 const STATUS_COPY: Record<string, { label: string; tone: string }> = {
   INQUIRY: { label: "Awaiting a quote", tone: "text-muted" },
   QUOTED: { label: "Quote sent", tone: "text-muted" },
-  PENDING_DEPOSIT: { label: "Deposit needed to confirm", tone: "text-amber-400" },
-  CONFIRMED: { label: "Confirmed", tone: "text-emerald-400" },
+  PENDING_DEPOSIT: { label: "Deposit needed to confirm", tone: "text-warn" },
+  CONFIRMED: { label: "Confirmed", tone: "text-good" },
   COMPLETED: { label: "Completed", tone: "text-muted" },
-  CANCELLED: { label: "Cancelled", tone: "text-red-400" },
-  NO_SHOW: { label: "Missed", tone: "text-red-400" },
+  CANCELLED: { label: "Cancelled", tone: "text-bad" },
+  NO_SHOW: { label: "Missed", tone: "text-bad" },
 };
 
 export default async function ManageBookingPage({ params }: { params: Promise<Params> }) {
@@ -46,11 +51,17 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
           name: true,
           slug: true,
           payoutHandles: { where: { isActive: true } },
+          // The artist's design, so this screen belongs to the same page the
+          // client booked from rather than dropping them onto a stock receipt
+          // at the exact moment they are about to send money.
+          pages: { take: 1, select: { contentJson: true } },
         },
       },
     },
   });
   if (!booking) notFound();
+
+  const { theme } = parseContent(booking.shop.pages[0]?.contentJson ?? null);
 
   const canCancel = canCancelStatus(booking.status);
   const canReschedule = canRescheduleStatus(booking.status) && booking.calendarId !== null;
@@ -93,12 +104,14 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
     : [];
 
   return (
-    <main className="mx-auto min-h-dvh max-w-md px-5 pb-20 pt-12">
+    <div style={themeStyle(theme)} className="min-h-dvh font-page-body">
+      <div aria-hidden className="fixed inset-0 -z-10" style={backgroundStyle(theme)} />
+      <main className="mx-auto min-h-dvh max-w-md px-5 pb-20 pt-12">
       <header>
         <p className="text-[11px] uppercase tracking-eyebrow text-faint">
           {booking.shop.name}
         </p>
-        <h1 className="mt-2 font-display text-[32px] leading-tight tracking-tight">
+        <h1 className="mt-2 font-page-display text-[32px] leading-tight tracking-tight">
           {booking.service?.name ?? "Your booking"}
         </h1>
         <p className={`mt-2 text-[13.5px] ${status.tone}`}>{status.label}</p>
@@ -160,15 +173,16 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
         />
       )}
 
-      <footer className="mt-12 text-center">
-        <Link
-          href={`/@${booking.shop.slug}`}
-          className="text-[11px] uppercase tracking-eyebrow text-faint"
-        >
-          @{booking.shop.slug}
-        </Link>
-      </footer>
-    </main>
+        <footer className="mt-12 text-center">
+          <Link
+            href={`/@${booking.shop.slug}`}
+            className="text-[11px] uppercase tracking-eyebrow text-faint"
+          >
+            @{booking.shop.slug}
+          </Link>
+        </footer>
+      </main>
+    </div>
   );
 }
 

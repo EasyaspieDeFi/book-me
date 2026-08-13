@@ -6,7 +6,7 @@ import { PageHeader } from "./PageHeader";
 import { SectionView, type SectionData } from "./sections";
 import { StickyBookBar } from "@/components/StickyBookBar";
 import type { PageContent } from "@/lib/page/content";
-import { backgroundStyle, themeStyle } from "@/lib/page/theme";
+import { backgroundStyle, buttonClass, themeStyle } from "@/lib/page/theme";
 
 /**
  * The public page, composed from stored content.
@@ -90,7 +90,12 @@ export function PublicPageView({
         {showBadge && <PoweredBadge />}
       </main>
 
-      {chrome && services.length > 0 && <StickyBookBar label={cta} />}
+      {/* The floating CTA is the same button as the one in the header, so it
+          takes the same shape and fill — a pill hovering under a square page
+          reads as something the artist did not choose. */}
+      {chrome && services.length > 0 && (
+        <StickyBookBar label={cta} actionClass={buttonClass(theme)} />
+      )}
     </div>
   );
 }
