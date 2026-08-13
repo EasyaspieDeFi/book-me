@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { parseHandle } from "@/lib/handle";
+import { tradeLabel } from "@/lib/trades";
 
 /**
  * The share card. These links get pasted into DMs and stories — that IS the
@@ -76,7 +77,7 @@ export default async function Image({ params }: { params: Promise<{ handle: stri
   const base = host ? `${proto}://${host}` : (process.env.APP_URL ?? "");
   const photoUrl = photo?.startsWith("http") ? photo : photo ? `${base}${photo}` : null;
 
-  const trade = page.shop.trade === "TATTOO" ? "Tattoo artist" : "Hair stylist";
+  const trade = tradeLabel(page.shop.trade);
   const bookable = page.shop.services.some((s) => s.bookingMode === "INSTANT");
 
   return new ImageResponse(

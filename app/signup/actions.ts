@@ -15,7 +15,7 @@ const Input = z.object({
   email: z.string().trim().toLowerCase().email("That email doesn't look right").max(160),
   displayName: z.string().trim().min(1, "What should your page be called?").max(80),
   handle: z.string().trim().min(1, "Pick a handle"),
-  trade: z.enum(["TATTOO", "HAIR"]),
+  trade: z.enum(["TATTOO", "HAIR", "NAILS"]),
   timezone: z.string().trim().max(60).optional(),
 });
 

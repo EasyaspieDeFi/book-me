@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   // same reason magic links do — never from the request host.
   metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
   title: "book-me",
-  description: "Booking and deposits for tattoo artists and hair stylists.",
+  description: "Booking and deposits for tattoo artists, hair stylists and nail techs.",
 };
 
 export const viewport: Viewport = {

@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { suggestHandle } from "@/lib/handle";
+import { TRADES, TRADE_ORDER } from "@/lib/trades";
 import { checkHandle, createShop } from "./actions";
 
 const field =
   "mt-1.5 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[16px] " +
   "placeholder:text-faint focus:border-muted focus:outline-none";
 
-type Trade = "TATTOO" | "HAIR";
+type Trade = (typeof TRADE_ORDER)[number];
 
 export function SignupForm() {
   const [trade, setTrade] = useState<Trade | null>(null);
@@ -54,20 +55,15 @@ export function SignupForm() {
       <div className="mt-8">
         <h2 className="text-[11px] uppercase tracking-eyebrow text-faint">What do you do?</h2>
         <div className="mt-4 space-y-3">
-          {(
-            [
-              ["TATTOO", "Tattoo artist", "Flash, custom pieces, deposits that hold a date"],
-              ["HAIR", "Hair stylist", "Cuts, colour, corrections, rebooking"],
-            ] as const
-          ).map(([value, label, hint]) => (
+          {TRADE_ORDER.map((value) => (
             <button
               key={value}
               type="button"
               onClick={() => setTrade(value)}
               className="w-full rounded-2xl border border-line p-4 text-left transition-colors duration-200 ease-out active:border-muted"
             >
-              <span className="block text-[16px] font-medium">{label}</span>
-              <span className="mt-1 block text-[13px] text-muted">{hint}</span>
+              <span className="block text-[16px] font-medium">{TRADES[value].label}</span>
+              <span className="mt-1 block text-[13px] text-muted">{TRADES[value].hint}</span>
             </button>
           ))}
         </div>
@@ -104,7 +100,7 @@ export function SignupForm() {
         onClick={() => setTrade(null)}
         className="text-[13px] text-muted underline underline-offset-4"
       >
-        ← {trade === "TATTOO" ? "Tattoo artist" : "Hair stylist"}
+        ← {TRADES[trade].label}
       </button>
 
       <div className="mt-5 space-y-4">
@@ -115,7 +111,7 @@ export function SignupForm() {
             required
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder={trade === "TATTOO" ? "Lucy Ink" : "Salon Mar"}
+            placeholder={TRADES[trade].namePlaceholder}
             className={field}
           />
         </label>

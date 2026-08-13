@@ -12,7 +12,7 @@ import Link from "next/link";
  */
 
 export const metadata: Metadata = {
-  title: "book-me — booking and deposits for tattoo artists and hair stylists",
+  title: "book-me — booking and deposits for tattoo artists, hair stylists and nail techs",
   description:
     "One link for your Instagram bio. Show your work, take bookings, and collect deposits so people actually show up.",
 };
@@ -46,8 +46,8 @@ export default function Home() {
       </h1>
 
       <p className="mt-5 text-[16px] leading-relaxed text-muted">
-        For tattoo artists and hair stylists. Show your work, take a deposit, and stop chasing
-        people in DMs.
+        For tattoo artists, hair stylists and nail techs. Show your work, take a deposit, and stop
+        chasing people in DMs.
       </p>
 
       <div className="mt-8 flex flex-col gap-2.5">

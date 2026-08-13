@@ -1,6 +1,6 @@
 # book-me — Product Plan
 
-Booking + bio-link platform for tattoo artists and hair stylists. Sister project to
+Booking + bio-link platform for tattoo artists, hair stylists and nail techs. Sister project to
 Staging-Totsuka, reusing its booking engine, landing builder, and domain reseller.
 
 **Status:** 2026-08-11 — client-side flow complete end to end: bio page, booking
@@ -32,12 +32,12 @@ deposit, and stops no-shows.
 constantly, and artist-to-artist referral is strong in both trades. Conventions and
 shop floors are the second loop.
 
-**First users:** friends who are working tattoo artists and hair stylists. Charge them
+**First users:** friends who are working tattoo artists, hair stylists and nail techs. Charge them
 something token — free users won't tell you when it's bad.
 
 ---
 
-## 2. Serving both trades
+## 2. Serving several trades
 
 Booking mode is a property of the **service**, not the account:
 

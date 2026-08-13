@@ -25,6 +25,7 @@ datasource db {
 enum Trade {
   TATTOO
   HAIR
+  NAILS
 }
 
 enum MemberRole {

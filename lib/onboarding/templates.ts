@@ -120,6 +120,76 @@ const HAIR: TradeTemplate = {
   bioPlaceholder: "Colour specialist — balayage, corrections, curly cuts. City, ST.",
 };
 
+const NAILS: TradeTemplate = {
+  services: [
+    {
+      name: "Gel manicure",
+      description: null,
+      bookingMode: "INSTANT",
+      priceMode: "FIXED",
+      priceCents: 5500,
+      durationMinutes: 60,
+      depositCents: null,
+      depositPercent: null,
+    },
+    {
+      // The 2-3 week loop. Tighter than hair's rebooking cadence, and the
+      // single biggest source of repeat work in this trade.
+      name: "Fill / rebalance",
+      description: "Every 2-3 weeks to keep a set looking new.",
+      bookingMode: "INSTANT",
+      priceMode: "FIXED",
+      priceCents: 6000,
+      durationMinutes: 75,
+      depositCents: null,
+      depositPercent: null,
+    },
+    {
+      name: "Acrylic full set",
+      description: "Shape and length of your choice.",
+      bookingMode: "INSTANT",
+      priceMode: "FROM",
+      priceCents: 8500,
+      durationMinutes: 120,
+      depositCents: 2500,
+      depositPercent: null,
+    },
+    {
+      name: "Soak-off & removal",
+      description: "Book alongside a new set if you're coming out of another.",
+      bookingMode: "INSTANT",
+      priceMode: "FIXED",
+      priceCents: 2000,
+      durationMinutes: 30,
+      depositCents: null,
+      depositPercent: null,
+    },
+    {
+      // Long art appointments are where no-shows actually hurt, so this is the
+      // one that carries a percentage deposit.
+      name: "Custom art set",
+      description: "Send your inspo and I'll quote the set.",
+      bookingMode: "INQUIRY",
+      priceMode: "QUOTE",
+      priceCents: null,
+      durationMinutes: 180,
+      depositCents: null,
+      depositPercent: 25,
+    },
+  ],
+  hours: [2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: "10:00", endTime: "18:00" })),
+  // Enough to clear dust and reset the station between clients.
+  bufferAfterMinutes: 10,
+  minNoticeHours: 12,
+  bioPlaceholder: "Gel, acrylics and hand-painted art. City, ST.",
+};
+
+const TEMPLATES: Record<Trade, TradeTemplate> = {
+  TATTOO,
+  HAIR,
+  NAILS,
+};
+
 export function templateFor(trade: Trade): TradeTemplate {
-  return trade === "TATTOO" ? TATTOO : HAIR;
+  return TEMPLATES[trade];
 }

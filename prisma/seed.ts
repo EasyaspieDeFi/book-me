@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { templateFor } from "@/lib/onboarding/templates";
 
 /**
  * Two shops, one per trade, because the whole design bet is that a single
@@ -12,8 +13,9 @@ const prisma = new PrismaClient();
 
 const TATTOO_SLUG = "lucyink";
 const HAIR_SLUG = "salonmar";
+const NAILS_SLUG = "nailsbyrio";
 
-const SEED_EMAILS = ["lucy@example.com", "mar@example.com"];
+const SEED_EMAILS = ["lucy@example.com", "mar@example.com", "rio@example.com"];
 
 // Fixed so dev URLs survive a re-seed, but long enough to pass the same
 // shape check a real token does (see lib/booking/token.ts).
@@ -24,7 +26,7 @@ async function reset() {
   // Deleting the shop cascades to pages, services, calendars, bookings and
   // memberships — but NOT to users, which a membership only references. They
   // have to go explicitly or the next run collides on User.email.
-  await prisma.shop.deleteMany({ where: { slug: { in: [TATTOO_SLUG, HAIR_SLUG] } } });
+  await prisma.shop.deleteMany({ where: { slug: { in: [TATTOO_SLUG, HAIR_SLUG, NAILS_SLUG] } } });
   await prisma.user.deleteMany({ where: { email: { in: SEED_EMAILS } } });
 }
 
@@ -316,11 +318,86 @@ async function seedHair() {
   });
 }
 
+/**
+ * A third trade, seeded from the same shared model as the other two. If adding
+ * nails had needed a new concept rather than new template data, the "one
+ * product, several trades" bet would have been wrong.
+ */
+async function seedNails() {
+  const shop = await prisma.shop.create({
+    data: {
+      name: "Nails by Rio",
+      slug: NAILS_SLUG,
+      trade: "NAILS",
+      members: {
+        create: {
+          role: "OWNER",
+          user: { create: { email: "rio@example.com", name: "Rio Marchetti" } },
+        },
+      },
+      payoutHandles: { create: [{ provider: "CASHAPP", handle: "$nailsbyrio" }] },
+    },
+    include: { members: true },
+  });
+
+  const ownerUserId = shop.members[0].userId;
+  const template = templateFor("NAILS");
+
+  await prisma.page.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: NAILS_SLUG,
+      displayName: "Nails by Rio",
+      bio: "Gel, acrylics and hand-painted art. Denver, CO.",
+      instagramHandle: "nails.by.rio",
+      isPublished: true,
+      portfolioItems: {
+        create: [3, 5, 2, 8, 6].map((n, i) => ({
+          imageUrl: `/placeholder/${n}.jpg`,
+          sortnum: i,
+        })),
+      },
+    },
+  });
+
+  // Straight from the onboarding template, so the seed and a real signup can
+  // never drift apart.
+  await prisma.service.createMany({
+    data: template.services.map((svc, i) => ({
+      shopId: shop.id,
+      ownerUserId,
+      name: svc.name,
+      description: svc.description,
+      bookingMode: svc.bookingMode,
+      priceMode: svc.priceMode,
+      priceCents: svc.priceCents,
+      durationMinutes: svc.durationMinutes,
+      depositCents: svc.depositCents,
+      depositPercent: svc.depositPercent,
+      sortnum: i,
+    })),
+  });
+
+  await prisma.bookingCalendar.create({
+    data: {
+      shopId: shop.id,
+      ownerUserId,
+      slug: "main",
+      timezone: "America/Denver",
+      bufferAfterMinutes: template.bufferAfterMinutes,
+      minNoticeHours: template.minNoticeHours,
+      availabilityRules: { create: template.hours },
+    },
+  });
+}
+
 async function main() {
   await reset();
   await seedTattoo();
   await seedHair();
-  console.log(`Seeded /@${TATTOO_SLUG} (tattoo) and /@${HAIR_SLUG} (hair)`);
+  await seedNails();
+  console.log(`Seeded /@${TATTOO_SLUG} (tattoo), /@${HAIR_SLUG} (hair), /@${NAILS_SLUG} (nails)`);
   console.log(`  manage: /book/manage/${DEMO_CONFIRMED_TOKEN}`);
   console.log(`  manage: /book/manage/${DEMO_INQUIRY_TOKEN}`);
 }
