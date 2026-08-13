@@ -7,12 +7,14 @@ Staging-Totsuka, reusing its booking engine, landing builder, and domain reselle
 (instant + inquiry), Tier 0 deposit handoff, self-serve cancel/reschedule,
 timezone display, OG cards, first-party analytics, rate limiting.
 
-Artist side now exists: magic-link auth, a dashboard that surfaces what needs
-attention, deposit confirmation, inquiry quoting, and no-show marking.
+Artist side complete: signup provisions a shop from trade templates, magic-link
+auth, dashboard, deposit confirmation, quoting, and settings for page, services,
+hours and days off. Confirmation emails send on booking and on deposit confirm.
 
-**Next:** signup/onboarding (every shop still comes from the seed script),
-editing services, availability and portfolio, plus booking confirmation emails.
-See §10.
+**Next:** photo upload (still the one thing an artist cannot do — see §8 and the
+storage decision in §6), SMS reminders once 10DLC clears, and caching the public
+page. Nothing blocks handing this to a friend except uploads and real email
+credentials.
 
 ---
 

@@ -24,6 +24,9 @@ export type DashboardBooking = {
   budgetCents: number | null;
   referenceUrl: string | null;
   shopTimezone: string;
+  /** Includes this booking, so a first-timer is 1. Null before a client links. */
+  bookingCount: number | null;
+  noShowCount: number;
 };
 
 const STATUS_TONE: Record<string, string> = {
@@ -73,7 +76,21 @@ export function BookingCard({ booking }: { booking: DashboardBooking }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[16px] font-medium leading-tight">{booking.name}</h3>
-          <p className="mt-0.5 text-[13px] text-muted">{booking.serviceName ?? "—"}</p>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {booking.serviceName ?? "—"}
+            {booking.bookingCount !== null && (
+              <span className="text-faint">
+                {" · "}
+                {booking.bookingCount === 1 ? "First time" : `Visit ${booking.bookingCount}`}
+              </span>
+            )}
+          </p>
+          {booking.noShowCount > 0 && (
+            // The signal the deposit model exists to act on.
+            <p className="mt-1 text-[12px] text-amber-400">
+              {booking.noShowCount} previous no-show{booking.noShowCount > 1 ? "s" : ""}
+            </p>
+          )}
         </div>
         <span className={`shrink-0 text-[11px] uppercase tracking-eyebrow ${STATUS_TONE[booking.status] ?? "text-muted"}`}>
           {STATUS_LABEL[booking.status] ?? booking.status}

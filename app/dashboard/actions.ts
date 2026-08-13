@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { sendDepositConfirmedEmail } from "@/lib/email/booking";
+import { markClientVisited } from "@/lib/booking/client";
 import { prisma } from "@/lib/db";
 import { getArtist } from "@/lib/auth/session";
 import { destroySession } from "@/lib/auth/session";
@@ -151,13 +152,19 @@ export async function setBookingStatus(input: unknown): Promise<Result> {
     },
   });
 
-  // A no-show is worth remembering: it is the number the whole deposit model
-  // exists to move, and it tells the artist who to ask a deposit from next time.
-  if (parsed.data.status === "NO_SHOW" && booking.clientId) {
-    await prisma.client.update({
-      where: { id: booking.clientId },
-      data: { noShowCount: { increment: 1 } },
-    });
+  if (booking.clientId) {
+    // A no-show is worth remembering: it is the number the whole deposit model
+    // exists to move, and it tells the artist who to require a deposit from
+    // next time.
+    if (parsed.data.status === "NO_SHOW") {
+      await prisma.client.update({
+        where: { id: booking.clientId },
+        data: { noShowCount: { increment: 1 } },
+      });
+    }
+    if (parsed.data.status === "COMPLETED") {
+      await markClientVisited(booking.clientId, booking.startsAt ?? new Date());
+    }
   }
 
   revalidatePath("/dashboard");

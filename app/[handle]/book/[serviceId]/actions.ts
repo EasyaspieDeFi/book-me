@@ -7,6 +7,7 @@ import { sendBookingReceivedEmails } from "@/lib/email/booking";
 import { prisma } from "@/lib/db";
 import { getAvailability } from "@/lib/booking/availability";
 import { newManageToken } from "@/lib/booking/token";
+import { findOrCreateClient } from "@/lib/booking/client";
 import { resolveDepositCents } from "@/lib/money";
 import { track } from "@/lib/analytics/track";
 import { clientIp, limitKey, rateLimit } from "@/lib/security/rateLimit";
@@ -123,12 +124,19 @@ export async function createInstantBooking(
 
   const depositCents = resolveDepositCents(service);
   const manageToken = newManageToken();
+  const clientId = await findOrCreateClient({
+    shopId: page.shopId,
+    name: data.name,
+    email: data.email,
+    phone: data.phone || null,
+  });
 
   const booking = await prisma.booking.create({
     data: {
       shopId: page.shopId,
       calendarId: calendar.id,
       serviceId: service.id,
+      clientId,
       manageToken,
       name: data.name,
       email: data.email,
@@ -193,11 +201,18 @@ export async function createInquiry(
   const { page, service } = found;
 
   const manageToken = newManageToken();
+  const clientId = await findOrCreateClient({
+    shopId: page.shopId,
+    name: data.name,
+    email: data.email,
+    phone: data.phone || null,
+  });
 
   const booking = await prisma.booking.create({
     data: {
       shopId: page.shopId,
       serviceId: service.id,
+      clientId,
       manageToken,
       name: data.name,
       email: data.email,

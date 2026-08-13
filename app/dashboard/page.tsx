@@ -21,7 +21,17 @@ export default async function DashboardPage() {
     prisma.booking.findMany({
       // Scoped by shop, always. This is the only tenancy boundary that matters.
       where: { shopId: artist.shopId },
-      include: { service: { select: { name: true } } },
+      include: {
+        service: { select: { name: true } },
+        // History is what tells an artist whether to trust a booking: a
+        // regular versus someone who has already missed twice.
+        client: {
+          select: {
+            noShowCount: true,
+            _count: { select: { bookings: true } },
+          },
+        },
+      },
       orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
       take: 100,
     }),
@@ -53,6 +63,9 @@ export default async function DashboardPage() {
     budgetCents: b.budgetCents,
     referenceUrl: b.referenceUrl,
     shopTimezone,
+    // `bookings` counts this one too, so a first-timer reads as 1.
+    bookingCount: b.client?._count.bookings ?? null,
+    noShowCount: b.client?.noShowCount ?? 0,
   });
 
   // "Needs you" is the whole point of this screen: a deposit the client says
