@@ -27,6 +27,26 @@ export type ProcessedImage = {
 /** Formats we will decode. Anything else is rejected rather than guessed at. */
 const ALLOWED = new Set(["jpeg", "jpg", "png", "webp", "heif", "avif", "gif", "tiff"]);
 
+/**
+ * Whether these bytes are an HEIC/HEIF file, by container signature rather than
+ * by asking a decoder.
+ *
+ * This matters because whether HEIC can actually be decoded depends on the
+ * libheif the deployed libvips was built against — HEVC support is
+ * patent-encumbered and routinely excluded. An iPhone shooting "High
+ * Efficiency" produces HEVC-compressed HEIC, so on a server without that
+ * decoder a perfectly normal photo fails. Detecting the container lets us say
+ * so instead of returning a generic "not an image".
+ *
+ * Layout: bytes 4-8 are "ftyp", 8-12 are the brand.
+ */
+export function looksLikeHeic(input: Buffer): boolean {
+  if (input.length < 12) return false;
+  if (input.toString("ascii", 4, 8) !== "ftyp") return false;
+  const brand = input.toString("ascii", 8, 12);
+  return ["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heim", "heis"].includes(brand);
+}
+
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
   // `failOn: "error"` rather than sharp's default so a truncated download is a
   // clear failure instead of a half-decoded image.

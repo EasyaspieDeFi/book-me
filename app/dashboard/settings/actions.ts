@@ -205,6 +205,66 @@ export async function blockDate(date: string, note: string): Promise<Result> {
   return { ok: true };
 }
 
+/**
+ * Portfolio ordering and removal.
+ *
+ * The stored image is deliberately left in the bucket. Deletes are cheap to get
+ * wrong and impossible to undo, and an orphaned object costs a fraction of a
+ * cent — a sweep can reclaim them later once the flow has proven itself.
+ */
+export async function removePortfolioItem(itemId: string): Promise<Result> {
+  const artist = await getArtist();
+  if (!artist) return { ok: false, error: DENIED };
+
+  const page = await prisma.page.findFirst({
+    where: { shopId: artist.shopId },
+    select: { id: true },
+  });
+  if (!page) return { ok: false, error: DENIED };
+
+  // pageId in the WHERE is the ownership check.
+  const deleted = await prisma.portfolioItem.deleteMany({
+    where: { id: itemId, pageId: page.id },
+  });
+  if (deleted.count === 0) return { ok: false, error: DENIED };
+
+  revalidatePath("/dashboard/settings");
+  revalidatePath(`/@${artist.shopSlug}`);
+  return { ok: true };
+}
+
+export async function reorderPortfolio(orderedIds: string[]): Promise<Result> {
+  const artist = await getArtist();
+  if (!artist) return { ok: false, error: DENIED };
+  if (orderedIds.length > 200) return { ok: false, error: "Too many items." };
+
+  const page = await prisma.page.findFirst({
+    where: { shopId: artist.shopId },
+    select: { id: true },
+  });
+  if (!page) return { ok: false, error: DENIED };
+
+  // Only ids that actually belong to this page get renumbered, so a forged
+  // list cannot reorder someone else's grid.
+  const owned = await prisma.portfolioItem.findMany({
+    where: { id: { in: orderedIds }, pageId: page.id },
+    select: { id: true },
+  });
+  const ownedIds = new Set(owned.map((i) => i.id));
+
+  await prisma.$transaction(
+    orderedIds
+      .filter((id) => ownedIds.has(id))
+      .map((id, index) =>
+        prisma.portfolioItem.update({ where: { id }, data: { sortnum: index } })
+      )
+  );
+
+  revalidatePath("/dashboard/settings");
+  revalidatePath(`/@${artist.shopSlug}`);
+  return { ok: true };
+}
+
 export async function unblockDate(exceptionId: string): Promise<Result> {
   const artist = await getArtist();
   if (!artist) return { ok: false, error: DENIED };

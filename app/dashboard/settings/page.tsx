@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getArtist } from "@/lib/auth/session";
+import { mediaStoreIsDurable } from "@/lib/media/store";
 import { HoursEditor, PageSettings, ServiceEditor } from "./SettingsClient";
+import { PortfolioEditor } from "./PortfolioEditor";
 
 export const metadata: Metadata = {
   title: "Settings — book-me",
@@ -17,7 +19,15 @@ export default async function SettingsPage() {
   const [page, services, calendar] = await Promise.all([
     prisma.page.findFirst({
       where: { shopId: artist.shopId },
-      select: { displayName: true, bio: true, instagramHandle: true, isPublished: true, slug: true },
+      select: {
+        displayName: true,
+        bio: true,
+        instagramHandle: true,
+        isPublished: true,
+        slug: true,
+        avatarUrl: true,
+        portfolioItems: { orderBy: { sortnum: "asc" }, select: { id: true, imageUrl: true } },
+      },
     }),
     prisma.service.findMany({
       where: { shopId: artist.shopId },
@@ -45,6 +55,14 @@ export default async function SettingsPage() {
 
       <Section title="Your page">
         <PageSettings page={page} />
+      </Section>
+
+      <Section title="Photos">
+        <PortfolioEditor
+          items={page.portfolioItems}
+          avatarUrl={page.avatarUrl}
+          durable={mediaStoreIsDurable()}
+        />
       </Section>
 
       <Section title="Services">

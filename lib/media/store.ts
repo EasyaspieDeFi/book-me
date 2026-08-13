@@ -1,5 +1,6 @@
 import { mkdir, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 /**
  * Where image bytes live.
@@ -52,6 +53,68 @@ export class LocalDiskStore implements MediaStore {
       // Already gone is the desired end state.
     });
   }
+}
+
+/**
+ * Cloudflare R2, via its S3-compatible API.
+ *
+ * R2 rather than S3 because every page view from an Instagram bio serves a grid
+ * of these and R2 charges nothing for egress.
+ *
+ * Objects are served from a public bucket URL (R2_PUBLIC_URL), not through the
+ * app — the whole point is that image bytes never touch the Node process on the
+ * way out.
+ */
+export class R2Store implements MediaStore {
+  constructor(
+    private readonly client: S3Client,
+    private readonly bucket: string,
+    private readonly publicUrl: string
+  ) {}
+
+  async put(key: string, body: Buffer, contentType: string): Promise<string> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        // Derivatives are immutable: a new upload writes a new key, so these
+        // can be cached indefinitely.
+        CacheControl: "public, max-age=31536000, immutable",
+      })
+    );
+    return `${this.publicUrl.replace(/\/+$/, "")}/${key}`;
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+}
+
+/**
+ * The store this deployment uses: R2 when it is configured, local disk
+ * otherwise. Nothing above this line knows which one it got.
+ */
+export function getMediaStore(): MediaStore {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL } =
+    process.env;
+
+  if (R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY && R2_BUCKET && R2_PUBLIC_URL) {
+    const client = new S3Client({
+      region: "auto",
+      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY },
+    });
+    return new R2Store(client, R2_BUCKET, R2_PUBLIC_URL);
+  }
+
+  return new LocalDiskStore();
+}
+
+/** Whether uploads will survive a redeploy. False means LocalDiskStore. */
+export function mediaStoreIsDurable(): boolean {
+  return Boolean(process.env.R2_BUCKET && process.env.R2_PUBLIC_URL);
 }
 
 /** In-memory store for tests — no filesystem, inspectable. */
