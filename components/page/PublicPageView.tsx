@@ -39,10 +39,19 @@ export function PublicPageView({
    *  the controls. */
   chrome = true,
   showBadge = true,
+  /**
+   * Where this page is being served from, without a trailing slash.
+   *
+   * Defaults to "/@slug". Passed as "" when the page is answering on the
+   * artist's own domain, so the booking links read lucyink.com/book/… rather
+   * than dragging our handle onto a URL they paid to own.
+   */
+  basePath,
 }: {
   data: PublicPageData;
   chrome?: boolean;
   showBadge?: boolean;
+  basePath?: string;
 }) {
   const { content, page, services } = data;
   const { theme, header, sections } = content;
@@ -52,7 +61,7 @@ export function PublicPageView({
 
   const sectionData: SectionData = {
     theme,
-    handle: `@${page.slug}`,
+    basePath: basePath ?? `/@${page.slug}`,
     services,
     portfolio: data.portfolio,
   };

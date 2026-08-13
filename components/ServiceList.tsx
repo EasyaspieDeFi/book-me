@@ -24,11 +24,16 @@ export type Service = {
  */
 function ServiceCard({
   service,
-  handle,
+  basePath,
   actionClass,
 }: {
   service: Service;
-  handle: string;
+  /**
+   * Where this page lives, without a trailing slash: "/@lucyink" normally, and
+   * "" when the page is being served on the artist's own domain — where the
+   * handle is not part of the address any more.
+   */
+  basePath: string;
   /** The page theme's button shape and fill; omitted on product surfaces. */
   actionClass?: string;
 }) {
@@ -39,7 +44,7 @@ function ServiceCard({
   return (
     <li>
       <Link
-        href={`/${handle}/book/${service.id}`}
+        href={`${basePath}/book/${service.id}`}
         className="group block rounded-card border border-line bg-surface/60 p-4 transition-all duration-200 ease-out hover:border-line-strong hover:bg-surface active:scale-[0.99]"
       >
         <div className="flex items-start justify-between gap-4">
@@ -87,12 +92,12 @@ function ServiceCard({
 
 export function ServiceList({
   services,
-  handle,
+  basePath,
   title = "Services",
   actionClass,
 }: {
   services: Service[];
-  handle: string;
+  basePath: string;
   /** Artists rename this — "The menu", "Prices", "What I do". */
   title?: string;
   actionClass?: string;
@@ -104,7 +109,12 @@ export function ServiceList({
       <h2 className="font-page-display text-micro uppercase tracking-eyebrow text-faint">{title}</h2>
       <ul className="mt-4 flex flex-col gap-2.5">
         {services.map((service) => (
-          <ServiceCard key={service.id} service={service} handle={handle} actionClass={actionClass} />
+          <ServiceCard
+            key={service.id}
+            service={service}
+            basePath={basePath}
+            actionClass={actionClass}
+          />
         ))}
       </ul>
     </section>

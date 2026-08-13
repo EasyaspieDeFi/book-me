@@ -7,7 +7,9 @@ import { parseContent } from "@/lib/page/content";
 import { DesignerClient } from "./DesignerClient";
 
 export const metadata: Metadata = {
-  title: "Your page — book-me",
+  // Bare, not "Your page — book-me": the root layout appends the product name
+  // via a title template, and spelling it out here renders it twice.
+  title: "Your page",
   robots: { index: false, follow: false },
 };
 

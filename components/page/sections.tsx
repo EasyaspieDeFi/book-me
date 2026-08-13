@@ -16,7 +16,8 @@ import { buttonClass, type Theme } from "@/lib/page/theme";
 
 export type SectionData = {
   theme: Theme;
-  handle: string;
+  /** "/@lucyink", or "" when served on the artist's own domain. */
+  basePath: string;
   services: Service[];
   portfolio: { id: string; imageUrl: string; fullUrl: string | null; caption: string | null }[];
 };
@@ -41,7 +42,7 @@ export function SectionView({ section, data }: { section: Section; data: Section
         <div className="px-5">
           <ServiceList
             services={data.services}
-            handle={data.handle}
+            basePath={data.basePath}
             title={section.title ?? "Services"}
             actionClass={buttonClass(data.theme)}
           />
