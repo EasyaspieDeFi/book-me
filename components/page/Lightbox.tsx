@@ -53,12 +53,30 @@ export function Lightbox({
 
   // Drive the dialog from state rather than calling showModal() at the click
   // site, so the element can never disagree with the prop that describes it.
+  //
+  // Keyed on `index` and not just `open` so this re-asserts itself on every
+  // tap. If the element ever ends up closed while state still says open, the
+  // next tile tapped would otherwise only change which photo was selected —
+  // silently, behind a viewer that never reappears. Both calls are guarded, so
+  // running this more often is free.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) el.showModal();
     if (!open && el.open) el.close();
-  }, [open]);
+  }, [open, index]);
+
+  // The `close` event does not bubble, so React's onClose prop never fires and
+  // state silently desyncs from the element — Escape would leave the viewer
+  // "open" as far as this component knew, and the scroll lock below would never
+  // be released, freezing the page behind it. Listen natively instead. This
+  // also covers Escape, which fires `cancel` and then `close`.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.addEventListener("close", onClose);
+    return () => el.removeEventListener("close", onClose);
+  }, [onClose]);
 
   // showModal() blocks interaction with the page behind but not scrolling of
   // it, and a background that scrolls under a full-screen photo reads as a bug.
@@ -76,19 +94,24 @@ export function Lightbox({
     function onKey(event: KeyboardEvent) {
       if (event.key === "ArrowLeft") step(-1);
       if (event.key === "ArrowRight") step(1);
+      // Escape is handled here as well as by the `close` listener above,
+      // because the two are not equivalent: the browser closes the element on
+      // Escape whether or not anything hears about it, and a `close` event that
+      // fails to arrive leaves this component believing the viewer is still
+      // open — the reopen tap then does nothing and the page stays locked. This
+      // path depends on no event beyond the keystroke itself. Closing twice is
+      // harmless; closing zero times is not.
+      if (event.key === "Escape") onClose();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, step]);
+  }, [open, step, onClose]);
 
   if (items.length === 0) return null;
 
   return (
     <dialog
       ref={ref}
-      // Escape and any programmatic close route through here, so state follows
-      // the dialog even when the browser closed it without us.
-      onClose={onClose}
       onClick={(event) => {
         // A click landing on the dialog itself is a click on the letterboxing
         // around the photo — the desktop equivalent of tapping away.
@@ -131,7 +154,11 @@ export function Lightbox({
           </div>
 
           <div className="relative min-h-0 flex-1">
-            {/* Blurred grid crop: instant, already cached, never the subject. */}
+            {/* Blurred grid crop: instant, already cached, never the subject.
+                Eager because next/image defaults to lazy, and a lazily-loaded
+                placeholder is a contradiction — it would arrive after the thing
+                it exists to stand in for. Costs nothing: these exact bytes are
+                in cache from the tile the visitor just tapped. */}
             <Image
               key={`${item.id}-placeholder`}
               src={item.imageUrl}
@@ -139,6 +166,7 @@ export function Lightbox({
               aria-hidden
               fill
               sizes="100vw"
+              loading="eager"
               className="scale-110 object-contain blur-xl"
               unoptimized
             />
