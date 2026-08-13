@@ -3,6 +3,10 @@ import { display, sans } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Without this, Next resolves Open Graph image URLs against localhost, so a
+  // link shared into a DM previews a broken image. Comes from APP_URL for the
+  // same reason magic links do — never from the request host.
+  metadataBase: new URL(process.env.APP_URL || "http://localhost:3000"),
   title: "book-me",
   description: "Booking and deposits for tattoo artists and hair stylists.",
 };
