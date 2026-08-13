@@ -136,6 +136,43 @@ describe("serializeContent", () => {
     ).toThrow();
   });
 
+  it("drops a row the artist started but hasn't filled in", () => {
+    // Tapping "Add a link" makes an empty row. Autosave runs while they are
+    // still typing into it, so this must neither throw nor persist the blank.
+    const content = serializeContent({
+      ...DEFAULT_CONTENT,
+      sections: [
+        {
+          id: "l",
+          type: "links",
+          enabled: true,
+          title: "Links",
+          items: [
+            { label: "TikTok", url: "@lucy", emoji: null },
+            { label: "", url: "", emoji: null },
+            { label: "Half typed", url: "", emoji: null },
+          ],
+        },
+        {
+          id: "f",
+          type: "faq",
+          enabled: true,
+          title: "FAQ",
+          items: [
+            { q: "Do you take walk-ins?", a: "" },
+            { q: "", a: "" },
+          ],
+        },
+        ...DEFAULT_CONTENT.sections,
+      ],
+    });
+
+    const links = content.sections.find((s) => s.type === "links");
+    const faq = content.sections.find((s) => s.type === "faq");
+    expect(links?.type === "links" && links.items).toHaveLength(1);
+    expect(faq?.type === "faq" && faq.items).toHaveLength(1);
+  });
+
   it("round-trips what the editor produces", () => {
     const content = serializeContent({
       ...DEFAULT_CONTENT,

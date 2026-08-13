@@ -10,7 +10,23 @@ import { useEffect, useState } from "react";
  * It hides once the services section is on screen. That is not only polish: a
  * fixed bar would otherwise sit on top of the Book buttons it is pointing at.
  */
-export function StickyBookBar({ label = "Book now" }: { label?: string }) {
+export function StickyBookBar({
+  label = "Book now",
+  /**
+   * The artist's button style, from buttonClass(theme).
+   *
+   * The default is deliberately expressed in themed variables rather than
+   * literals: `--accent` and `--accent-ink` are already in scope from the page
+   * wrapper, so even a caller that passes nothing gets the artist's colour
+   * instead of the hardcoded white pill this used to render — which sat
+   * directly below a header CTA that *did* honour their theme. Pass
+   * buttonClass(theme) to match their corner and outline style too.
+   */
+  actionClass = "rounded-full bg-accent text-accent-ink",
+}: {
+  label?: string;
+  actionClass?: string;
+}) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -45,7 +61,7 @@ export function StickyBookBar({ label = "Book now" }: { label?: string }) {
         <a
           href="#services"
           tabIndex={visible ? 0 : -1}
-          className="flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-medium text-canvas shadow-pop transition-opacity duration-200 ease-out active:opacity-85"
+          className={`flex h-12 items-center justify-center text-[15px] font-medium shadow-pop transition-opacity duration-200 ease-out active:opacity-85 ${actionClass}`}
         >
           {label}
         </a>

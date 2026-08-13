@@ -4,11 +4,7 @@ import { prisma } from "@/lib/db";
 import { parseHandle } from "@/lib/handle";
 import { track, utmFromSearchParams } from "@/lib/analytics/track";
 import { parseContent } from "@/lib/page/content";
-import { backgroundStyle, themeStyle } from "@/lib/page/theme";
-import { PoweredBadge } from "@/components/brand/PoweredBadge";
-import { PageHeader } from "@/components/page/PageHeader";
-import { SectionView, type SectionData } from "@/components/page/sections";
-import { StickyBookBar } from "@/components/StickyBookBar";
+import { PublicPageView } from "@/components/page/PublicPageView";
 
 type Params = { handle: string };
 
@@ -68,51 +64,28 @@ export default async function PublicPage({
     utm: utmFromSearchParams(await searchParams),
   });
 
-  const content = parseContent(page.contentJson);
-  const { theme, header, sections } = content;
-
-  const services = page.shop.services;
-  const hasInstant = services.some((s) => s.bookingMode === "INSTANT");
-  const cta = header.ctaLabel || (hasInstant ? "Book now" : "Request a booking");
-
-  const data: SectionData = {
-    theme,
-    handle: `@${page.slug}`,
-    services,
-    portfolio: page.portfolioItems.map((item) => ({
-      id: item.id,
-      imageUrl: item.imageUrl,
-      caption: item.caption,
-    })),
-  };
-
+  // Composition lives in PublicPageView so the design editor's preview renders
+  // the real page rather than a mock-up of it. This route's only jobs are to
+  // load, record the visit, and hand over.
   return (
-    // The theme is eight CSS variables on this wrapper. Every `bg-canvas` and
-    // `text-muted` below repaints from them, so no component knows it is themed.
-    <div style={themeStyle(theme)} className="min-h-dvh font-page-body">
-      <div aria-hidden className="fixed inset-0 -z-10" style={backgroundStyle(theme)} />
-
-      <main className="mx-auto min-h-dvh max-w-md pb-28">
-        <PageHeader
-          header={header}
-          theme={theme}
-          displayName={page.displayName}
-          bio={page.bio}
-          instagramHandle={page.instagramHandle}
-          avatarUrl={page.avatarUrl}
-          trade={page.shop.trade}
-          fallbackCoverUrl={page.portfolioItems[0]?.imageUrl ?? null}
-          ctaLabel={cta}
-        />
-
-        {sections.map((section) => (
-          <SectionView key={section.id} section={section} data={data} />
-        ))}
-
-        <PoweredBadge />
-
-        {services.length > 0 && <StickyBookBar label={cta} />}
-      </main>
-    </div>
+    <PublicPageView
+      data={{
+        page: {
+          slug: page.slug,
+          displayName: page.displayName,
+          bio: page.bio,
+          avatarUrl: page.avatarUrl,
+          instagramHandle: page.instagramHandle,
+          trade: page.shop.trade,
+        },
+        content: parseContent(page.contentJson),
+        services: page.shop.services,
+        portfolio: page.portfolioItems.map((item) => ({
+          id: item.id,
+          imageUrl: item.imageUrl,
+          caption: item.caption,
+        })),
+      }}
+    />
   );
 }

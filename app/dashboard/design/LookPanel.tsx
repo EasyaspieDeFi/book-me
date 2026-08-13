@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { ChipRow, ColorField, Field, Panel, Slider, Toggle, inputClass } from "./controls";
 import { HEADER_LAYOUTS, type Header, type HeaderLayout } from "@/lib/page/content";
 import {
@@ -13,7 +13,6 @@ import {
   PRESETS,
   contrastRatio,
   hexToRgb,
-  paletteFor,
   type EffectId,
   type FontId,
   type Theme,
@@ -56,26 +55,25 @@ export function LookPanel({
   uploading: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
-  const palette = paletteFor(theme);
 
   // Shown, not enforced: an artist is allowed a low-contrast accent, because
   // the accent is a button fill and the label on it is re-derived anyway. What
   // they are not allowed is unreadable body text, and that is handled upstream
   // in paletteFor().
-  const accentOnCanvas = contrastRatio(hexToRgb(theme.accent), palette.canvas);
+  const accentOnCanvas = contrastRatio(hexToRgb(theme.accent), hexToRgb(theme.background));
 
   return (
     <>
       <Panel title="Start from a look" hint="Tap one, then change anything you like.">
         <div className="grid grid-cols-2 gap-2">
           {PRESETS.map((preset) => {
-            const p = paletteFor(preset.theme);
             const active = theme.preset === preset.id;
             return (
               <button
                 key={preset.id}
                 type="button"
                 onClick={() => onChange(preset.theme)}
+                aria-label={`${preset.label} look`}
                 aria-pressed={active}
                 className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors duration-150 ${
                   active ? "border-accent" : "border-line active:border-muted"

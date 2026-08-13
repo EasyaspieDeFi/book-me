@@ -68,18 +68,27 @@ export function DesignerClient({
     setState("saving");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
-      const result = await saveDesign({
-        content: serializeContent(content),
-        displayName,
-        bio,
-      });
-      if (result.ok) {
-        saved.current = next;
-        setState("saved");
-        setError(null);
-      } else {
+      try {
+        const result = await saveDesign({
+          content: serializeContent(content),
+          displayName,
+          bio,
+        });
+        if (result.ok) {
+          saved.current = next;
+          setState("saved");
+          setError(null);
+        } else {
+          setState("error");
+          setError(result.error);
+        }
+      } catch {
+        // A dropped connection or a draft that fails validation must surface as
+        // "not saved" and leave the next edit free to retry. Left unhandled,
+        // this rejection would strand the badge on "Saving…" forever and every
+        // subsequent change would go nowhere.
         setState("error");
-        setError(result.error);
+        setError("Couldn't save that just now — your next change will try again.");
       }
     }, AUTOSAVE_MS);
 

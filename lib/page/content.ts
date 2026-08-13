@@ -218,6 +218,27 @@ export function normalizeContent(content: PageContent): PageContent {
   return { ...content, version: CONTENT_VERSION, sections };
 }
 
+/**
+ * Drops repeater rows that have been started but not finished.
+ *
+ * Tapping "Add a link" creates an empty row, and the artist then types into it
+ * — so a blank row is a normal intermediate state of the editor, not
+ * corruption. It must not reach the database (a link with no label renders as
+ * nothing), and it must not fail validation either: this is called on the way
+ * to an autosave, and a throw there would wedge the editor mid-word.
+ */
+function pruneIncomplete(sections: Section[]): Section[] {
+  return sections.map((section) => {
+    if (section.type === "links") {
+      return { ...section, items: section.items.filter((i) => i.label.trim() && i.url.trim()) };
+    }
+    if (section.type === "faq") {
+      return { ...section, items: section.items.filter((i) => i.q.trim()) };
+    }
+    return section;
+  });
+}
+
 /** Serialises for the database. Validates on the way out, so a draft that
  *  somehow went bad in the browser cannot be persisted. */
 export function serializeContent(content: PageContent): PageContent {
@@ -225,7 +246,7 @@ export function serializeContent(content: PageContent): PageContent {
     version: CONTENT_VERSION,
     theme: ThemeSchema.parse(content.theme),
     header: HeaderSchema.parse(content.header),
-    sections: content.sections.map((s) => SectionSchema.parse(s)),
+    sections: pruneIncomplete(content.sections).map((s) => SectionSchema.parse(s)),
   });
 }
 

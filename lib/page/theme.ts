@@ -377,89 +377,77 @@ export function themeStyle(theme: Theme): React.CSSProperties {
  */
 export function backgroundStyle(theme: Theme): React.CSSProperties {
   const p = paletteFor(theme);
-  const base = theme.backgroundEnd
-    ? `linear-gradient(165deg, ${theme.background} 0%, ${theme.backgroundEnd} 100%)`
-    : theme.background;
 
-  const layers: string[] = [];
+  // Layers are carried as {image, size} pairs rather than assembled into the
+  // `background` shorthand: React warns when a shorthand and a longhand
+  // (backgroundSize) are set on the same element, and keeping the pairs
+  // together is also what stops a texture's tile size from being applied to the
+  // photo layer as the list grows.
+  const layers: { image: string; size: string }[] = [];
+  const push = (image: string, size = "auto") => layers.push({ image, size });
 
   switch (theme.effect) {
     case "grain":
       // Fractal noise as a data URI: ~250 bytes, no request, and it stops a
       // flat dark background from banding on cheap phone screens.
-      layers.push(
-        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.32'/%3E%3C/svg%3E")`
+      push(
+        `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.32'/%3E%3C/svg%3E")`,
+        "120px 120px"
       );
       break;
-    case "stars":
-      layers.push(
-        `radial-gradient(1.4px 1.4px at 22% 18%, rgb(${triplet(p.ink)} / 0.85) 50%, transparent 51%)`,
-        `radial-gradient(1.2px 1.2px at 68% 42%, rgb(${triplet(p.ink)} / 0.7) 50%, transparent 51%)`,
-        `radial-gradient(1.6px 1.6px at 44% 76%, rgb(${triplet(p.accent)} / 0.9) 50%, transparent 51%)`,
-        `radial-gradient(1.1px 1.1px at 86% 88%, rgb(${triplet(p.ink)} / 0.6) 50%, transparent 51%)`
-      );
+    case "stars": {
+      const star = "240px 240px";
+      push(`radial-gradient(1.4px 1.4px at 22% 18%, rgb(${triplet(p.ink)} / 0.85) 50%, transparent 51%)`, star);
+      push(`radial-gradient(1.2px 1.2px at 68% 42%, rgb(${triplet(p.ink)} / 0.7) 50%, transparent 51%)`, star);
+      push(`radial-gradient(1.6px 1.6px at 44% 76%, rgb(${triplet(p.accent)} / 0.9) 50%, transparent 51%)`, star);
+      push(`radial-gradient(1.1px 1.1px at 86% 88%, rgb(${triplet(p.ink)} / 0.6) 50%, transparent 51%)`, star);
       break;
+    }
     case "glow":
-      layers.push(
-        `radial-gradient(60% 42% at 50% 0%, rgb(${triplet(p.accent)} / 0.35) 0%, transparent 70%)`,
-        `radial-gradient(50% 35% at 10% 100%, rgb(${triplet(p.accent)} / 0.22) 0%, transparent 70%)`
-      );
+      push(`radial-gradient(60% 42% at 50% 0%, rgb(${triplet(p.accent)} / 0.35) 0%, transparent 70%)`);
+      push(`radial-gradient(50% 35% at 10% 100%, rgb(${triplet(p.accent)} / 0.22) 0%, transparent 70%)`);
       break;
     case "stripes":
-      layers.push(
+      push(
         `repeating-linear-gradient(45deg, rgb(${triplet(p.ink)} / 0.06) 0 10px, transparent 10px 20px)`
       );
       break;
     case "checks":
-      layers.push(
-        `repeating-conic-gradient(rgb(${triplet(p.ink)} / 0.05) 0% 25%, transparent 0% 50%)`
+      push(
+        `repeating-conic-gradient(rgb(${triplet(p.ink)} / 0.05) 0% 25%, transparent 0% 50%)`,
+        "26px 26px"
       );
       break;
     case "dots":
-      layers.push(
-        `radial-gradient(rgb(${triplet(p.accent)} / 0.22) 1.5px, transparent 1.6px)`
-      );
+      push(`radial-gradient(rgb(${triplet(p.accent)} / 0.22) 1.5px, transparent 1.6px)`, "18px 18px");
       break;
     case "scanlines":
-      layers.push(
+      push(
         `repeating-linear-gradient(0deg, rgb(${triplet(p.ink)} / 0.08) 0 1px, transparent 1px 3px)`
       );
       break;
   }
 
-  const sizes: Record<string, string> = {
-    grain: "120px 120px",
-    stars: "240px 240px",
-    stripes: "auto",
-    checks: "26px 26px",
-    dots: "18px 18px",
-    scanlines: "auto",
-  };
-
   if (theme.backgroundImage) {
-    layers.push(
-      `linear-gradient(rgb(${triplet(p.canvas)} / ${theme.backgroundDim / 100}), rgb(${triplet(p.canvas)} / ${theme.backgroundDim / 100}))`,
-      `url("${theme.backgroundImage}")`
-    );
+    // The scrim goes on first: CSS paints layer one on top, and the photo has
+    // to sit *under* the dimming or the page's text loses its ground.
+    const dim = `rgb(${triplet(p.canvas)} / ${theme.backgroundDim / 100})`;
+    push(`linear-gradient(${dim}, ${dim})`);
+    push(`url("${theme.backgroundImage}")`, "cover");
   }
 
-  const style: React.CSSProperties = {
-    background: layers.length ? `${layers.join(", ")}, ${base}` : base,
-  };
-
-  if (theme.effect !== "none" && sizes[theme.effect] && sizes[theme.effect] !== "auto") {
-    // The photo layer must not repeat at the texture's tile size, so sizes are
-    // listed per layer and the image (always last) gets `cover`.
-    const tile = sizes[theme.effect];
-    const count = theme.effect === "stars" ? 4 : theme.effect === "glow" ? 2 : 1;
-    const list = Array.from({ length: count }, () => tile);
-    if (theme.backgroundImage) list.push("auto", "cover");
-    style.backgroundSize = list.join(", ");
-  } else if (theme.backgroundImage) {
-    style.backgroundSize = "auto, cover";
+  // A gradient background is itself a layer, and always the last one.
+  if (theme.backgroundEnd) {
+    push(`linear-gradient(165deg, ${theme.background} 0%, ${theme.backgroundEnd} 100%)`, "cover");
   }
 
-  if (theme.backgroundImage) style.backgroundPosition = "center";
+  const style: React.CSSProperties = { backgroundColor: theme.background };
+
+  if (layers.length > 0) {
+    style.backgroundImage = layers.map((l) => l.image).join(", ");
+    style.backgroundSize = layers.map((l) => l.size).join(", ");
+    if (theme.backgroundImage) style.backgroundPosition = "center";
+  }
 
   return style;
 }

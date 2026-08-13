@@ -21,6 +21,26 @@ import {
  * than against the ten presets someone already eyeballed.
  */
 
+/** Splits a comma-separated background-image list on top-level commas only —
+ *  every layer here contains commas of its own inside parentheses. */
+function splitLayers(value: string): string[] {
+  const layers: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const char of value) {
+    if (char === "(") depth++;
+    if (char === ")") depth--;
+    if (char === "," && depth === 0) {
+      layers.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim()) layers.push(current.trim());
+  return layers;
+}
+
 /** Deterministic pseudo-random colours — a failure has to be reproducible. */
 function* fuzzColors(count: number): Generator<string> {
   let seed = 0x2f6e2b1;
@@ -157,9 +177,29 @@ describe("rendered style", () => {
 
   it("layers a texture over the base colour without dropping it", () => {
     const theme = ThemeSchema.parse({ ...DEFAULT_THEME, effect: "stars" });
-    const background = String(backgroundStyle(theme).background);
-    expect(background).toContain("radial-gradient");
-    expect(background).toContain(theme.background);
+    const style = backgroundStyle(theme);
+    expect(String(style.backgroundImage)).toContain("radial-gradient");
+    expect(style.backgroundColor).toBe(theme.background);
+    // Longhands only: React warns when `background` and `backgroundSize` are
+    // set together, and the warning is a real repaint bug in the editor.
+    expect(style).not.toHaveProperty("background");
+  });
+
+  it("gives every layer its own size, so a tile never scales the photo", () => {
+    const theme = ThemeSchema.parse({
+      ...DEFAULT_THEME,
+      effect: "stars",
+      backgroundImage: "/media/x/y-background.jpg",
+    });
+    const style = backgroundStyle(theme);
+    const images = splitLayers(String(style.backgroundImage));
+    const sizes = String(style.backgroundSize).split(",");
+
+    // A short size list does not error in CSS — it repeats, silently scaling
+    // the photo to a texture's tile. So the counts have to match exactly.
+    expect(sizes).toHaveLength(images.length);
+    expect(images[images.length - 1]).toContain("url(");
+    expect(sizes[sizes.length - 1].trim()).toBe("cover");
   });
 
   it("puts the photo under a dimming layer, never over it", () => {
@@ -168,14 +208,26 @@ describe("rendered style", () => {
       backgroundImage: "/media/x/y-background.jpg",
       backgroundDim: 70,
     });
-    const background = String(backgroundStyle(theme).background);
-    const photo = background.indexOf('url("/media/x/y-background.jpg")');
-    const scrim = background.lastIndexOf("linear-gradient(rgb(", photo);
+    const image = String(backgroundStyle(theme).backgroundImage);
+    const photo = image.indexOf('url("/media/x/y-background.jpg")');
+    const scrim = image.lastIndexOf("linear-gradient(rgb(", photo);
 
     // CSS paints the first layer on top, so the scrim has to precede the photo.
     expect(photo).toBeGreaterThan(-1);
     expect(scrim).toBeGreaterThan(-1);
     expect(scrim).toBeLessThan(photo);
-    expect(background).toContain("0.7");
+    expect(image).toContain("0.7");
+  });
+
+  it("keeps a gradient behind the texture", () => {
+    const theme = ThemeSchema.parse({
+      ...DEFAULT_THEME,
+      background: "#0b1020",
+      backgroundEnd: "#3b1e63",
+      effect: "dots",
+    });
+    const image = String(backgroundStyle(theme).backgroundImage);
+    expect(image.indexOf("radial-gradient")).toBeLessThan(image.indexOf("linear-gradient(165deg"));
+    expect(image).toContain("#3b1e63");
   });
 });
