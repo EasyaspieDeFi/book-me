@@ -29,9 +29,9 @@ export default function AppleIcon() {
         }}
       >
         <img
-          src={markDataUri({ size: 116, color: BRAND_INK, solid: true, tearColor: BRAND_VIOLET })}
-          width={116}
-          height={116}
+          src={markDataUri({ size: 148, color: BRAND_INK, solid: true, tearColor: BRAND_VIOLET })}
+          width={148}
+          height={148}
           alt=""
         />
       </div>

@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  SEMANTIC,
   AA_NORMAL,
   DEFAULT_THEME,
   PRESETS,
@@ -103,6 +106,44 @@ describe("derived palette", () => {
     // Fading further has to actually fade: a floor that clamps everything back
     // to full ink would pass the contrast assertions and look wrong.
     expect(contrastRatio(faint, bg)).toBeLessThan(contrastRatio(muted, bg));
+  });
+
+  it("keeps status colours readable on the artist's ground", () => {
+    // The booking and manage screens carry the page's theme, so "Confirmed"
+    // and "Deposit needed" land on whatever canvas the artist picked. The
+    // product's values were chosen against near-black: mint on cream is ~1.9:1.
+    for (const background of fuzzColors(120)) {
+      const p = paletteFor(ThemeSchema.parse({ ...DEFAULT_THEME, background }));
+      for (const tone of ["good", "warn", "bad"] as const) {
+        expect(contrastRatio(p[tone], p.canvas), `${tone} on ${background}`).toBeGreaterThanOrEqual(
+          AA_NORMAL
+        );
+      }
+    }
+  });
+
+  it("keeps a status colour recognisable rather than turning it into body text", () => {
+    for (const { label, theme } of PRESETS) {
+      const p = paletteFor(theme);
+      for (const tone of ["good", "warn", "bad"] as const) {
+        expect(p[tone], `${tone} on ${label}`).not.toEqual(p.ink);
+      }
+      // Green must still read as green: darkening for contrast is fine,
+      // desaturating it into the text colour is not.
+      expect(p.good[1]).toBeGreaterThan(p.good[0]);
+      expect(p.good[1]).toBeGreaterThan(p.good[2]);
+    }
+  });
+
+  it("starts from the same status colours the rest of the product uses", () => {
+    // paletteFor derives these; globals.css declares them. If the two drift,
+    // a themed page and a product page disagree about what "confirmed" is.
+    const css = readFileSync(path.join(process.cwd(), "app/globals.css"), "utf8");
+    for (const [name, rgb] of Object.entries(SEMANTIC)) {
+      const match = css.match(new RegExp(`--${name}:\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)`));
+      expect(match, `--${name} in globals.css`).toBeTruthy();
+      expect([Number(match![1]), Number(match![2]), Number(match![3])]).toEqual(rgb);
+    }
   });
 
   it("surfaces lift away from the canvas in both directions", () => {

@@ -46,6 +46,7 @@ export async function importPortfolio(params: {
       data: result.imported.map((item) => ({
         pageId: page.id,
         imageUrl: item.imageUrl,
+        fullUrl: item.fullUrl,
         caption: item.caption,
         sortnum: offset + item.sortnum,
         sourceInstagramId: item.sourceInstagramId,

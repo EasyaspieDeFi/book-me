@@ -74,6 +74,7 @@ export function planImport(
 export type ImportedItem = {
   sourceInstagramId: string;
   imageUrl: string;
+  fullUrl: string;
   caption: string | null;
   sortnum: number;
 };
@@ -107,11 +108,12 @@ export async function runImport(params: {
 
       const base = `${pageId}/${item.sourceInstagramId}`;
       const gridUrl = await store.put(`${base}-grid.jpg`, grid, "image/jpeg");
-      await store.put(`${base}-full.jpg`, full, "image/jpeg");
+      const fullUrl = await store.put(`${base}-full.jpg`, full, "image/jpeg");
 
       imported.push({
         sourceInstagramId: item.sourceInstagramId,
         imageUrl: gridUrl,
+        fullUrl,
         caption: item.caption,
         sortnum: item.sortnum,
       });

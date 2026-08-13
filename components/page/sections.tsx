@@ -18,7 +18,7 @@ export type SectionData = {
   theme: Theme;
   handle: string;
   services: Service[];
-  portfolio: { id: string; imageUrl: string; caption: string | null }[];
+  portfolio: { id: string; imageUrl: string; fullUrl: string | null; caption: string | null }[];
 };
 
 export function SectionView({ section, data }: { section: Section; data: SectionData }) {

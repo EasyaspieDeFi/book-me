@@ -28,12 +28,14 @@ export default function Icon() {
           borderRadius: 7,
         }}
       >
-        {/* Solid, not outline: a 1.75-unit stroke on a 24 grid is sub-pixel at
-            this size and would render as grey mush. */}
+        {/* Nearly full-bleed. The mark's body is 20×15 of its 24-unit box, so
+            drawing it at 24 in a 32 tile leaves it floating with the notches
+            at sub-2px — below where they read. Solid rather than outline for
+            the same reason: a 1.75-unit stroke is sub-pixel here. */}
         <img
-          src={markDataUri({ size: 24, color: BRAND_INK, solid: true, tearColor: BRAND_VIOLET })}
-          width={24}
-          height={24}
+          src={markDataUri({ size: 31, color: BRAND_INK, solid: true, tearColor: BRAND_VIOLET })}
+          width={31}
+          height={31}
           alt=""
         />
       </div>

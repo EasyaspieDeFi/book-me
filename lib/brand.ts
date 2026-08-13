@@ -16,9 +16,22 @@ export const BRAND = {
   name: "book-me",
   /** The one-liner. Says what the product does to time, not what it is. */
   tagline: "It holds your place.",
-  /** How a handle is written in copy, ads and screenshots. */
-  handleExample: "book.me/@yourname",
+  /**
+   * How a handle is written, everywhere it is shown to an artist.
+   *
+   * Deliberately not derived from APP_URL: this is the *brand's* form of an
+   * address, and it has to keep reading as `book.me/@name` in a screenshot
+   * taken against localhost or a preview deployment.
+   */
+  handleHost: "book.me",
+  /** `book.me/@` — the prefix an artist sees in front of the handle field. */
+  handlePrefix: "book.me/@",
 } as const;
+
+/** The written form of a handle: `book.me/@lucyink`. */
+export function handleLabel(slug: string): string {
+  return `${BRAND.handlePrefix}${slug}`;
+}
 
 /**
  * Stencil violet, as a literal.

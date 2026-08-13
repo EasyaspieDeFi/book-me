@@ -167,6 +167,13 @@ model PortfolioItem {
   caption  String?
   sortnum  Int     @default(0)
 
+  // The 1600px derivative, for the lightbox. Nullable rather than required:
+  // seeded pages point imageUrl at static files in /public that have no second
+  // size, and rows written before this column existed never recorded one. Both
+  // fall back to imageUrl, which is a soft landing — the grid crop opens a
+  // little soft instead of the tile refusing to open at all.
+  fullUrl String?
+
   // Set when the item was pulled in during Instagram import, so a re-import
   // can dedupe instead of duplicating the grid.
   sourceInstagramId String?

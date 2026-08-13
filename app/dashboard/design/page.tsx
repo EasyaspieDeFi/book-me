@@ -73,6 +73,7 @@ export default async function DesignPage() {
           portfolio: page.portfolioItems.map((item) => ({
             id: item.id,
             imageUrl: item.imageUrl,
+            fullUrl: item.fullUrl,
             caption: item.caption,
           })),
         }}

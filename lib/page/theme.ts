@@ -98,6 +98,28 @@ export function fadeToward(ink: Rgb, bg: Rgb, amount: number, minRatio = AA_NORM
   return ink;
 }
 
+/**
+ * Keeps a colour's hue while forcing it over the contrast floor on a given
+ * background, by walking it toward that background's text colour.
+ *
+ * This is for the semantic set — "Confirmed" green, "Deposit needed" amber.
+ * They are chosen for meaning rather than for a palette, and the product's
+ * values were picked against a near-black ground: mint green on cream is about
+ * 1.9:1, which is the status of someone's booking rendered as decoration.
+ * Darkening the green keeps it green and makes it readable; swapping it for
+ * body text would lose the meaning entirely.
+ */
+export function contrastify(color: Rgb, bg: Rgb, minRatio = AA_NORMAL): Rgb {
+  if (contrastRatio(color, bg) >= minRatio) return color;
+
+  const target = readableInk(bg);
+  for (let t = 0.04; t < 1; t += 0.04) {
+    const candidate = mix(color, target, t);
+    if (contrastRatio(candidate, bg) >= minRatio) return candidate;
+  }
+  return target;
+}
+
 // ---------------------------------------------------------------------------
 // Theme shape
 // ---------------------------------------------------------------------------
@@ -303,6 +325,21 @@ export type Palette = {
   faint: Rgb;
   accent: Rgb;
   accentInk: Rgb;
+  good: Rgb;
+  warn: Rgb;
+  bad: Rgb;
+};
+
+/**
+ * The product's status colours, as authored in globals.css. Kept in sync by
+ * __tests__/theme.test.ts rather than by hand — a themed page re-derives these
+ * against the artist's canvas, and it can only do that if it starts from the
+ * same values the rest of the product uses.
+ */
+export const SEMANTIC: Record<"good" | "warn" | "bad", Rgb> = {
+  good: [52, 199, 123],
+  warn: [232, 178, 62],
+  bad: [244, 106, 106],
 };
 
 /**
@@ -332,6 +369,13 @@ export function paletteFor(theme: Theme): Palette {
     // The label on a filled accent button. Derived, because a mid-tone accent
     // takes black and a dark one takes white, and artists pick both.
     accentInk: readableInk(accent),
+
+    // Status colours follow the artist's ground too. The booking and manage
+    // screens carry the page's theme, so "Confirmed" and "Deposit needed"
+    // render on whatever canvas they chose.
+    good: contrastify(SEMANTIC.good, canvas),
+    warn: contrastify(SEMANTIC.warn, canvas),
+    bad: contrastify(SEMANTIC.bad, canvas),
   };
 }
 
@@ -359,6 +403,9 @@ export function themeStyle(theme: Theme): React.CSSProperties {
     "--faint": triplet(p.faint),
     "--accent": triplet(p.accent),
     "--accent-ink": triplet(p.accentInk),
+    "--good": triplet(p.good),
+    "--warn": triplet(p.warn),
+    "--bad": triplet(p.bad),
     "--corner": CORNER_RADIUS[theme.corners],
     "--page-display": fonts.display,
     "--page-body": fonts.body,

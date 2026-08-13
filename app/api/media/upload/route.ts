@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     }
 
     const gridUrl = await store.put(`${base}-grid.jpg`, processed.grid, "image/jpeg");
-    await store.put(`${base}-full.jpg`, processed.full, "image/jpeg");
+    const fullUrl = await store.put(`${base}-full.jpg`, processed.full, "image/jpeg");
 
     const last = await prisma.portfolioItem.findFirst({
       where: { pageId: page.id },
@@ -120,9 +120,13 @@ export async function POST(request: NextRequest) {
       data: {
         pageId: page.id,
         imageUrl: gridUrl,
+        // Recorded rather than derived from gridUrl by string surgery: the two
+        // keys only look related, and a store that returns signed or hashed
+        // URLs would break the guess silently.
+        fullUrl,
         sortnum: (last?.sortnum ?? -1) + 1,
       },
-      select: { id: true, imageUrl: true, sortnum: true },
+      select: { id: true, imageUrl: true, fullUrl: true, sortnum: true },
     });
 
     return NextResponse.json({ ok: true, target, item });

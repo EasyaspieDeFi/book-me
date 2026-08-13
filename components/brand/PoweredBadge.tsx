@@ -22,7 +22,7 @@ export function PoweredBadge() {
         href="/"
         className="inline-flex items-center gap-2 rounded-full border border-line px-3.5 py-2 text-[11px] uppercase tracking-eyebrow text-faint transition-colors duration-200 ease-out active:border-muted"
       >
-        <Mark size={14} className="text-accent" />
+        <Mark size={16} className="text-accent" />
         Booked with <span className="text-muted">{BRAND.name}</span>
       </Link>
     </footer>
