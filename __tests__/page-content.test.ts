@@ -211,3 +211,110 @@ describe("resolveLinkUrl", () => {
     expect(resolveLinkUrl("   ")).toBeNull();
   });
 });
+
+describe("price list", () => {
+  it("keeps categories, prices and the closing note through a round trip", () => {
+    const content = parseContent({
+      sections: [
+        {
+          id: "p1",
+          type: "pricelist",
+          title: "Price list",
+          rows: [
+            { kind: "heading", label: "Colour", price: "" },
+            { kind: "item", label: "Balayage", price: "$405" },
+            { kind: "item", label: "Extra length", price: "+$25" },
+          ],
+          footnote: "Confirmed at consultation.",
+        },
+      ],
+    });
+
+    const block = content.sections.find((s) => s.type === "pricelist");
+    expect(block).toMatchObject({
+      rows: [
+        { kind: "heading", label: "Colour" },
+        { kind: "item", label: "Balayage", price: "$405" },
+        { kind: "item", label: "Extra length", price: "+$25" },
+      ],
+      footnote: "Confirmed at consultation.",
+    });
+  });
+
+  it("drops a row the artist started but never labelled", () => {
+    // Tapping "Add a price" makes an empty row; it is a normal editor state on
+    // the way to an autosave, and it must not reach the page as a stray "$85".
+    const content = {
+      ...DEFAULT_CONTENT,
+      sections: [
+        section({
+          id: "p1",
+          type: "pricelist",
+          rows: [
+            { kind: "item", label: "Cut", price: "$70" },
+            { kind: "item", label: "   ", price: "$85" },
+          ],
+          footnote: "",
+        }),
+      ],
+    };
+
+    const block = serializeContent(content).sections.find((s) => s.type === "pricelist");
+    expect(block).toMatchObject({ rows: [{ label: "Cut", price: "$70" }] });
+  });
+});
+
+describe("image block", () => {
+  it("defaults to a wide, edge-to-edge photo", () => {
+    expect(blankSection("image")).toMatchObject({
+      type: "image",
+      url: null,
+      aspect: "wide",
+      fullBleed: true,
+      band: "none",
+    });
+  });
+
+  it("refuses a src that would run code in a visitor's browser", () => {
+    // Same reasoning as resolveLinkUrl: this value is interpolated into the
+    // page other people open. A block that fails to parse is dropped whole.
+    const content = parseContent({
+      sections: [
+        { id: "i1", type: "image", url: "javascript:alert(1)" },
+        { id: "i2", type: "image", url: "https://cdn.example.com/a.jpg" },
+      ],
+    });
+    const urls = content.sections
+      .filter((s) => s.type === "image")
+      .map((s) => (s as { url: string | null }).url);
+    expect(urls).toEqual(["https://cdn.example.com/a.jpg"]);
+  });
+});
+
+describe("bands", () => {
+  it("leaves every stored block on the flat ground it was designed against", () => {
+    const content = parseContent({
+      sections: [{ id: "t1", type: "text", title: "About", body: "hi" }],
+    });
+    expect(content.sections.every((s) => s.band === "none")).toBe(true);
+  });
+
+  it("keeps a band an artist chose", () => {
+    const content = parseContent({
+      sections: [{ id: "t1", type: "text", band: "invert", body: "hi" }],
+    });
+    expect(content.sections.find((s) => s.id === "t1")?.band).toBe("invert");
+  });
+});
+
+describe("header wordmark", () => {
+  it("accepts an uploaded logo and its size", () => {
+    const header = parseContent({ header: { logoUrl: "/media/x/y-logo.png", logoScale: 80 } }).header;
+    expect(header.logoUrl).toBe("/media/x/y-logo.png");
+    expect(header.logoScale).toBe(80);
+  });
+
+  it("falls back rather than carrying a dangerous logo src onto the page", () => {
+    expect(parseContent({ header: { logoUrl: "javascript:alert(1)" } }).header.logoUrl).toBeNull();
+  });
+});

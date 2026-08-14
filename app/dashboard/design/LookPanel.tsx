@@ -9,13 +9,17 @@ import {
   CORNERS,
   EFFECTS,
   FONT_PAIRS,
+  HEADING_CASES,
   PORTFOLIO_LAYOUTS,
   PRESETS,
+  TRACKING,
   contrastRatio,
   hexToRgb,
   type EffectId,
   type FontId,
+  type HeadingCaseId,
   type Theme,
+  type TrackingId,
 } from "@/lib/page/theme";
 
 /** Colours artists actually reach for, so the common case is one tap. */
@@ -196,7 +200,7 @@ export function LookPanel({
         )}
       </Panel>
 
-      <Panel title="Type">
+      <Panel title="Type" hint="These change your name and headings. Body text is left alone so it stays readable.">
         <ChipRow
           columns={3}
           value={theme.font}
@@ -205,6 +209,42 @@ export function LookPanel({
             value: value as FontId,
             label: pair.label,
           }))}
+        />
+
+        <Field label="Letter spacing">
+          <div className="mt-1.5">
+            <ChipRow
+              columns={4}
+              value={theme.tracking}
+              onChange={(tracking: TrackingId) => onChange({ tracking })}
+              options={Object.entries(TRACKING).map(([value, spec]) => ({
+                value: value as TrackingId,
+                label: spec.label,
+              }))}
+            />
+          </div>
+        </Field>
+
+        <Field label="Capitals">
+          <div className="mt-1.5">
+            <ChipRow
+              columns={2}
+              value={theme.headingCase}
+              onChange={(headingCase: HeadingCaseId) => onChange({ headingCase })}
+              options={Object.entries(HEADING_CASES).map(([value, label]) => ({
+                value: value as HeadingCaseId,
+                label,
+              }))}
+            />
+          </div>
+        </Field>
+
+        <Slider
+          label="Heading size"
+          value={theme.headingScale}
+          onChange={(headingScale) => onChange({ headingScale })}
+          min={70}
+          max={160}
         />
       </Panel>
 
@@ -293,10 +333,11 @@ export function HeaderPanel({
   bio: string;
   onChange: (patch: Partial<Header>) => void;
   onIdentityChange: (patch: { displayName?: string; bio?: string }) => void;
-  onUpload: (file: File, target: "cover") => void;
+  onUpload: (file: File, target: "cover" | "logo") => void;
   uploading: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
 
   return (
     <>
@@ -353,6 +394,51 @@ export function HeaderPanel({
           checked={header.showInstagram}
           onChange={(showInstagram) => onChange({ showInstagram })}
         />
+      </Panel>
+
+      <Panel
+        title="Logo"
+        hint="Shown instead of your name. A PNG with a see-through background works best — transparency is kept."
+      >
+        <input
+          ref={logoInput}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onUpload(file, "logo");
+            e.target.value = "";
+          }}
+        />
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => logoInput.current?.click()}
+            className="h-11 flex-1 rounded-full border border-line text-[14px] font-medium disabled:opacity-40"
+          >
+            {uploading ? "Uploading…" : header.logoUrl ? "Replace logo" : "Upload a logo"}
+          </button>
+          {header.logoUrl && (
+            <button
+              type="button"
+              onClick={() => onChange({ logoUrl: null })}
+              className="h-11 rounded-full border border-line px-4 text-[14px] text-muted"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        {header.logoUrl && (
+          <Slider
+            label="Logo size"
+            value={header.logoScale}
+            onChange={(logoScale) => onChange({ logoScale })}
+            min={25}
+            max={100}
+          />
+        )}
       </Panel>
 
       <Panel

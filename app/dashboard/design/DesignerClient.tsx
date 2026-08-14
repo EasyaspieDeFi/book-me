@@ -6,7 +6,13 @@ import { BlocksPanel } from "./BlocksPanel";
 import { HeaderPanel, LookPanel } from "./LookPanel";
 import { saveDesign } from "./actions";
 import { PublicPageView, type PublicPageData } from "@/components/page/PublicPageView";
-import { serializeContent, type Header, type PageContent, type Section } from "@/lib/page/content";
+import {
+  serializeContent,
+  updateSection,
+  type Header,
+  type PageContent,
+  type Section,
+} from "@/lib/page/content";
 import type { Theme } from "@/lib/page/theme";
 
 /**
@@ -109,27 +115,53 @@ export function DesignerClient({
     setContent((prev) => ({ ...prev, sections }));
   }, []);
 
-  const upload = useCallback(
-    async (file: File, target: "cover" | "background") => {
-      setUploading(true);
-      setError(null);
-      try {
-        const body = new FormData();
-        body.append("file", file);
-        body.append("target", target);
-        const res = await fetch("/api/media/upload", { method: "POST", body });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok || !json.url) throw new Error(json.error ?? "Upload failed.");
+  /** Uploads and hands back the stored URL. Where that URL then goes is the
+   *  caller's business — cover, background, wordmark and block photos all land
+   *  in different corners of the draft. */
+  const putFile = useCallback(async (file: File, target: string): Promise<string | null> => {
+    setUploading(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      body.append("target", target);
+      const res = await fetch("/api/media/upload", { method: "POST", body });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) throw new Error(json.error ?? "Upload failed.");
+      return json.url as string;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed.");
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  }, []);
 
-        if (target === "cover") patchHeader({ coverUrl: json.url });
-        else patchTheme({ backgroundImage: json.url });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Upload failed.");
-      } finally {
-        setUploading(false);
-      }
+  const upload = useCallback(
+    async (file: File, target: "cover" | "background" | "logo") => {
+      const url = await putFile(file, target);
+      if (!url) return;
+
+      if (target === "cover") patchHeader({ coverUrl: url });
+      else if (target === "logo") patchHeader({ logoUrl: url });
+      else patchTheme({ backgroundImage: url });
     },
-    [patchHeader, patchTheme]
+    [patchHeader, patchTheme, putFile]
+  );
+
+  const uploadBlockImage = useCallback(
+    async (file: File, sectionId: string) => {
+      const url = await putFile(file, "block");
+      if (!url) return;
+      // Read from the live draft rather than closing over `content`: an artist
+      // can carry on editing while a photo uploads, and a stale copy here would
+      // silently undo whatever they typed in the meantime.
+      setContent((prev) => ({
+        ...prev,
+        sections: updateSection(prev.sections, sectionId, { url } as Partial<Section>),
+      }));
+    },
+    [putFile]
   );
 
   const previewData: PublicPageData = {
@@ -208,7 +240,14 @@ export function DesignerClient({
           />
         )}
 
-        {tab === "blocks" && <BlocksPanel sections={content.sections} onChange={setSections} />}
+        {tab === "blocks" && (
+          <BlocksPanel
+            sections={content.sections}
+            onChange={setSections}
+            onUploadImage={uploadBlockImage}
+            uploading={uploading}
+          />
+        )}
 
         {tab === "top" && (
           <HeaderPanel

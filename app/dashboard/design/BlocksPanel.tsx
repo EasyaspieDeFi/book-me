@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ChipRow, Field, Panel, TextButton, inputClass } from "./controls";
+import { useRef, useState } from "react";
+import { ChipRow, Field, Panel, Toggle, TextButton, inputClass } from "./controls";
 import {
   SECTION_META,
   SINGLETON_TYPES,
@@ -12,6 +12,7 @@ import {
   type Section,
   type SectionType,
 } from "@/lib/page/content";
+import { BANDS, type BandId } from "@/lib/page/theme";
 
 /**
  * The block list.
@@ -24,9 +25,13 @@ import {
 export function BlocksPanel({
   sections,
   onChange,
+  onUploadImage,
+  uploading,
 }: {
   sections: Section[];
   onChange: (sections: Section[]) => void;
+  onUploadImage: (file: File, sectionId: string) => void;
+  uploading: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
 
@@ -108,7 +113,27 @@ export function BlocksPanel({
                     <SectionEditor
                       section={section}
                       onChange={(patch) => onChange(updateSection(sections, section.id, patch))}
+                      onUploadImage={(file) => onUploadImage(file, section.id)}
+                      uploading={uploading}
                     />
+
+                    {/* Offered on every block, including the two live ones —
+                        banding the services menu is one of the easiest ways to
+                        make it read as the main event on the page. */}
+                    <Field label="Background">
+                      <div className="mt-1.5">
+                        <ChipRow
+                          columns={4}
+                          value={section.band}
+                          onChange={(band: BandId) => onChange(updateSection(sections, section.id, { band }))}
+                          options={Object.entries(BANDS).map(([value, label]) => ({
+                            value: value as BandId,
+                            label,
+                          }))}
+                        />
+                      </div>
+                    </Field>
+
                     {!locked && (
                       <div className="mt-4">
                         <TextButton
@@ -176,9 +201,13 @@ function sectionLabel(section: Section): string {
 function SectionEditor({
   section,
   onChange,
+  onUploadImage,
+  uploading,
 }: {
   section: Section;
   onChange: (patch: Partial<Section>) => void;
+  onUploadImage: (file: File) => void;
+  uploading: boolean;
 }) {
   switch (section.type) {
     case "portfolio":
@@ -437,7 +466,206 @@ function SectionEditor({
           )}
         </>
       );
+
+    case "pricelist":
+      return (
+        <>
+          <Field label="Heading">
+            <input
+              className={inputClass}
+              maxLength={60}
+              defaultValue={section.title ?? ""}
+              onChange={(e) => onChange({ title: e.target.value.trim() || null })}
+            />
+          </Field>
+
+          <ul className="mt-3 space-y-2">
+            {section.rows.map((row, index) => (
+              <li
+                key={index}
+                className={`rounded-xl border p-2.5 ${
+                  row.kind === "heading" ? "border-accent/50 bg-accent/5" : "border-line"
+                }`}
+              >
+                <div className="flex gap-2">
+                  <input
+                    aria-label={row.kind === "heading" ? "Category" : "What it is"}
+                    className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[16px]"
+                    placeholder={row.kind === "heading" ? "Colour" : "Full highlight"}
+                    maxLength={80}
+                    defaultValue={row.label}
+                    onChange={(e) =>
+                      onChange({
+                        rows: replaceAt(section.rows, index, { ...row, label: e.target.value }),
+                      })
+                    }
+                  />
+                  {row.kind === "item" && (
+                    <input
+                      aria-label="Price"
+                      className="h-11 w-24 shrink-0 rounded-xl border border-line bg-surface px-3 text-[16px]"
+                      // Free text, not a number field: "from $150" and "+$25"
+                      // are both things a real price card says, and a numeric
+                      // input cannot hold either.
+                      placeholder="$425"
+                      maxLength={24}
+                      defaultValue={row.price}
+                      onChange={(e) =>
+                        onChange({
+                          rows: replaceAt(section.rows, index, { ...row, price: e.target.value }),
+                        })
+                      }
+                    />
+                  )}
+                </div>
+                <div className="mt-2 flex items-center gap-4">
+                  <TextButton onClick={() => onChange({ rows: swap(section.rows, index, -1) })}>
+                    Move up
+                  </TextButton>
+                  <TextButton onClick={() => onChange({ rows: swap(section.rows, index, 1) })}>
+                    Move down
+                  </TextButton>
+                  <TextButton
+                    tone="bad"
+                    onClick={() => onChange({ rows: section.rows.filter((_, i) => i !== index) })}
+                  >
+                    Remove
+                  </TextButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {section.rows.length < 80 && (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ rows: [...section.rows, { kind: "item", label: "", price: "" }] })
+                }
+                className="h-11 flex-1 rounded-full border border-line text-[14px] font-medium"
+              >
+                Add a price
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({ rows: [...section.rows, { kind: "heading", label: "", price: "" }] })
+                }
+                className="h-11 flex-1 rounded-full border border-line text-[14px] font-medium"
+              >
+                Add a category
+              </button>
+            </div>
+          )}
+
+          <Field label="Note at the bottom">
+            <textarea
+              className={inputClass}
+              rows={2}
+              maxLength={400}
+              defaultValue={section.footnote}
+              placeholder="Prices reflect standard length. Longer or denser hair may cost more — confirmed at consultation."
+              onChange={(e) => onChange({ footnote: e.target.value })}
+            />
+          </Field>
+        </>
+      );
+
+    case "image":
+      return (
+        <ImageEditor
+          section={section}
+          onChange={onChange}
+          onUploadImage={onUploadImage}
+          uploading={uploading}
+        />
+      );
   }
+}
+
+/** Its own component so the file input can hold a ref — hooks cannot live
+ *  inside a branch of the switch above. */
+function ImageEditor({
+  section,
+  onChange,
+  onUploadImage,
+  uploading,
+}: {
+  section: Extract<Section, { type: "image" }>;
+  onChange: (patch: Partial<Section>) => void;
+  onUploadImage: (file: File) => void;
+  uploading: boolean;
+}) {
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  return (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onUploadImage(file);
+          e.target.value = "";
+        }}
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileInput.current?.click()}
+          className="h-11 flex-1 rounded-full border border-line text-[14px] font-medium disabled:opacity-40"
+        >
+          {uploading ? "Uploading…" : section.url ? "Replace photo" : "Choose a photo"}
+        </button>
+        {section.url && (
+          <button
+            type="button"
+            onClick={() => onChange({ url: null })}
+            className="h-11 rounded-full border border-line px-4 text-[14px] text-muted"
+          >
+            Remove
+          </button>
+        )}
+      </div>
+
+      <Field label="Shape">
+        <div className="mt-1.5">
+          <ChipRow
+            columns={4}
+            value={section.aspect}
+            onChange={(aspect) => onChange({ aspect })}
+            options={[
+              { value: "wide" as const, label: "Wide" },
+              { value: "square" as const, label: "Square" },
+              { value: "portrait" as const, label: "Portrait" },
+              { value: "tall" as const, label: "Tall" },
+            ]}
+          />
+        </div>
+      </Field>
+
+      <Toggle
+        label="Edge to edge"
+        hint="Off insets the photo into the page margin."
+        checked={section.fullBleed}
+        onChange={(fullBleed) => onChange({ fullBleed })}
+      />
+
+      <Field label="Caption">
+        <input
+          className={inputClass}
+          maxLength={160}
+          defaultValue={section.caption ?? ""}
+          placeholder="Optional"
+          onChange={(e) => onChange({ caption: e.target.value.trim() || null })}
+        />
+      </Field>
+    </>
+  );
 }
 
 function replaceAt<T>(items: T[], index: number, next: T): T[] {

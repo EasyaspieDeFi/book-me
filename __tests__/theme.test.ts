@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   SEMANTIC,
   AA_NORMAL,
+  TRACKING,
+  bandStyle,
   DEFAULT_THEME,
   PRESETS,
   ThemeSchema,
@@ -270,5 +272,57 @@ describe("rendered style", () => {
     const image = String(backgroundStyle(theme).backgroundImage);
     expect(image.indexOf("radial-gradient")).toBeLessThan(image.indexOf("linear-gradient(165deg"));
     expect(image).toContain("#3b1e63");
+  });
+});
+
+describe("display typography", () => {
+  it("carries tracking, case and scale as variables the page can compose", () => {
+    const style = themeStyle(
+      ThemeSchema.parse({ ...DEFAULT_THEME, tracking: "spaced", headingCase: "upper", headingScale: 140 })
+    ) as Record<string, string>;
+
+    expect(style["--page-tracking"]).toBe(TRACKING.spaced.value);
+    expect(style["--page-case"]).toBe("uppercase");
+    // Unitless, because headings size themselves with calc(34px * scale).
+    expect(style["--page-scale"]).toBe("1.4");
+  });
+
+  it("leaves a page that never touched these looking exactly as it did", () => {
+    const style = themeStyle(DEFAULT_THEME) as Record<string, string>;
+    expect(style["--page-case"]).toBe("none");
+    expect(style["--page-scale"]).toBe("1");
+  });
+});
+
+describe("background bands", () => {
+  it("paints nothing for the default band", () => {
+    expect(bandStyle(DEFAULT_THEME, "none")).toBeUndefined();
+  });
+
+  it("lifts a soft band off the artist's own ground", () => {
+    const style = bandStyle(DEFAULT_THEME, "surface")!;
+    const p = paletteFor(DEFAULT_THEME);
+    expect(style.backgroundColor).toBe(`rgb(${p.surface.join(" ")})`);
+  });
+
+  // The whole point of deriving rather than painting a dark rectangle: an
+  // inverted band re-runs the contrast maths against its own ground, so the
+  // smallest text in the product is still legible inside it.
+  it("keeps body and caption text readable inside an inverted band", () => {
+    for (const preset of PRESETS) {
+      const style = bandStyle(preset.theme, "invert") as Record<string, string>;
+      const rgb = (v: string) => v.split(" ").map(Number) as [number, number, number];
+
+      const canvas = rgb(style["--canvas"]);
+      expect(contrastRatio(rgb(style["--ink"]), canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+      expect(contrastRatio(rgb(style["--muted"]), canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+      expect(contrastRatio(rgb(style["--faint"]), canvas)).toBeGreaterThanOrEqual(AA_NORMAL);
+    }
+  });
+
+  it("actually flips the ground rather than tinting it", () => {
+    const p = paletteFor(DEFAULT_THEME);
+    const style = bandStyle(DEFAULT_THEME, "invert")!;
+    expect(style.backgroundColor).toBe(`rgb(${p.ink.join(" ")})`);
   });
 });

@@ -1,9 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { PortfolioBlock } from "./PortfolioBlock";
 import { ServiceList, type Service } from "@/components/ServiceList";
 import { resolveLinkUrl, type Section } from "@/lib/page/content";
-import { buttonClass, type Theme } from "@/lib/page/theme";
+import { bandStyle, buttonClass, type Theme } from "@/lib/page/theme";
 
 /**
  * One renderer per block type.
@@ -25,6 +26,23 @@ export type SectionData = {
 export function SectionView({ section, data }: { section: Section; data: SectionData }) {
   if (!section.enabled) return null;
 
+  const band = bandStyle(data.theme, section.band);
+  const body = <SectionBody section={section} data={data} />;
+  if (!band) return body;
+
+  // The band owns the vertical rhythm, so the block's own top margin is
+  // cancelled — left in, it would push the content off the top of the colour it
+  // is supposed to be sitting on. Blocks set that margin inconsistently
+  // (mt-10, mt-8, none at all), which is exactly why this absorbs it rather
+  // than trying to subtract it.
+  return (
+    <div style={band} className="mt-10 py-9 [&>*]:!mt-0">
+      {body}
+    </div>
+  );
+}
+
+function SectionBody({ section, data }: { section: Section; data: SectionData }) {
   switch (section.type) {
     case "portfolio":
       return (
@@ -137,7 +155,7 @@ export function SectionView({ section, data }: { section: Section; data: Section
       return (
         <Block align={data.theme.align}>
           <figure className="rounded-[var(--corner)] bg-surface px-5 py-6">
-            <blockquote className="font-page-display text-[22px] leading-snug">
+            <blockquote className="page-display text-[calc(22px*var(--page-scale,1))] leading-snug">
               &ldquo;{section.text}&rdquo;
             </blockquote>
             {section.attribution && (
@@ -168,6 +186,81 @@ export function SectionView({ section, data }: { section: Section; data: Section
         </div>
       );
 
+    case "pricelist": {
+      const groups = groupRows(section.rows);
+      if (groups.length === 0) return null;
+
+      return (
+        <Block title={section.title} align={data.theme.align}>
+          <div className="space-y-7">
+            {groups.map((group, g) => (
+              <div key={g}>
+                {group.heading && (
+                  <h3 className="page-display mb-1 text-[calc(15px*var(--page-scale,1))] leading-snug">
+                    {group.heading}
+                  </h3>
+                )}
+                {/* A definition list per group, rather than one list with
+                    headings inside it: <dl> may only contain terms and
+                    descriptions, so a heading in there is invalid markup and
+                    screen readers announce the group count wrong. */}
+                <dl className="border-t border-line">
+                  {group.rows.map((row, i) => (
+                    <div
+                      key={i}
+                      className="flex items-baseline justify-between gap-4 border-b border-line py-2.5"
+                    >
+                      <dt className="min-w-0 text-[14.5px] leading-snug">{row.label}</dt>
+                      <dd className="tabular shrink-0 text-[14.5px] text-muted">{row.price}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+          </div>
+
+          {section.footnote.trim() && (
+            <p className="mt-5 text-[12.5px] leading-relaxed text-faint">{section.footnote}</p>
+          )}
+        </Block>
+      );
+    }
+
+    case "image": {
+      if (!section.url) return null;
+
+      return (
+        <section className={`mt-10 ${section.fullBleed ? "" : "px-5"}`}>
+          <div
+            className={`relative w-full overflow-hidden ${IMAGE_ASPECT[section.aspect]} ${
+              section.fullBleed || data.theme.corners === "sharp" ? "" : "rounded-[var(--corner)]"
+            }`}
+          >
+            <Image
+              src={section.url}
+              // The caption is the only description an artist gives this photo,
+              // so it is the alt text too. Without one the photo is decoration
+              // between blocks, and empty alt is the correct way to say so.
+              alt={section.caption ?? ""}
+              fill
+              sizes="(max-width: 448px) 100vw, 448px"
+              className="object-cover"
+              unoptimized
+            />
+          </div>
+          {section.caption && (
+            <p
+              className={`mt-2 text-[12px] leading-relaxed text-faint ${
+                section.fullBleed ? "px-5" : ""
+              } ${data.theme.align === "center" ? "text-center" : ""}`}
+            >
+              {section.caption}
+            </p>
+          )}
+        </section>
+      );
+    }
+
     case "divider":
       return (
         <div className="mt-8 px-5 text-center text-faint" aria-hidden>
@@ -177,6 +270,40 @@ export function SectionView({ section, data }: { section: Section; data: Section
         </div>
       );
   }
+}
+
+const IMAGE_ASPECT = {
+  wide: "aspect-[3/2]",
+  square: "aspect-square",
+  portrait: "aspect-[4/5]",
+  tall: "aspect-[2/3]",
+} as const;
+
+type PriceRow = { kind: "heading" | "item"; label: string; price: string };
+
+/**
+ * Turns the flat row list into the groups it renders as.
+ *
+ * Rows before the first heading are their own untitled group, because a price
+ * list that opens with two uncategorised rows is a normal thing to write and
+ * dropping them would silently eat an artist's work.
+ */
+function groupRows(rows: PriceRow[]): { heading: string | null; rows: PriceRow[] }[] {
+  const groups: { heading: string | null; rows: PriceRow[] }[] = [];
+
+  for (const row of rows) {
+    if (!row.label.trim()) continue;
+    if (row.kind === "heading") {
+      groups.push({ heading: row.label, rows: [] });
+    } else {
+      if (groups.length === 0) groups.push({ heading: null, rows: [] });
+      groups[groups.length - 1].rows.push(row);
+    }
+  }
+
+  // A heading with nothing under it is a category an artist started and has not
+  // filled in yet; it renders as a lonely word with a rule under it.
+  return groups.filter((group) => group.rows.length > 0);
 }
 
 function Block({

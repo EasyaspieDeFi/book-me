@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_THEME, ThemeSchema, parseTheme, type Theme } from "./theme";
+import { BANDS, DEFAULT_THEME, ThemeSchema, parseTheme, type BandId, type Theme } from "./theme";
 
 /**
  * What a bio page is made of.
@@ -21,7 +21,18 @@ export const CONTENT_VERSION = 1;
 // Sections
 // ---------------------------------------------------------------------------
 
-const base = { id: z.string().min(1).max(40), enabled: z.boolean().default(true) };
+/** Declared here rather than beside the header schema below because the image
+ *  block needs it too, and a `const` used above its declaration would throw
+ *  while this module is still evaluating. */
+const SAFE_URL = /^(?:\/[A-Za-z0-9._~\-/]*|https:\/\/[A-Za-z0-9._~\-/:%]+)$/;
+
+const base = {
+  id: z.string().min(1).max(40),
+  enabled: z.boolean().default(true),
+  /** The block's background band. Defaults to none, so every stored page keeps
+   *  the flat ground it was designed against. */
+  band: z.enum(Object.keys(BANDS) as [BandId, ...BandId[]]).default("none"),
+};
 
 const title = z.string().trim().max(60).nullable().default(null);
 
@@ -79,6 +90,52 @@ const SectionSchema = z.discriminatedUnion("type", [
     type: z.literal("divider"),
     style: z.enum(["line", "dots", "sparkle"]).default("line"),
   }),
+
+  /**
+   * A written price list, which is *not* the services block.
+   *
+   * The services block is the live bookable menu — every row is something a
+   * client can tap and pay a deposit on. A salon's full price list is a
+   * different document: forty rows across four categories, add-ons that only
+   * make sense next to the thing they attach to ("Extra length +$25"), and a
+   * closing note about consultation. Trying to serve both from one list makes
+   * the bookable menu unbookable, so this is a separate, purely presentational
+   * block that an artist can put their whole card on.
+   *
+   * The rows are one flat list rather than nested groups. It renders as groups
+   * — a `heading` row opens a new one — but a flat list means the editor is the
+   * same add/reorder/remove repeater as links and FAQ, and reordering across a
+   * category boundary is just two taps rather than a drag between containers.
+   */
+  z.object({
+    ...base,
+    type: z.literal("pricelist"),
+    title,
+    rows: z
+      .array(
+        z.object({
+          kind: z.enum(["heading", "item"]).default("item"),
+          label: z.string().trim().max(80).default(""),
+          /** Free text, not a number: "$85", "from $150", "+$25", "Inquire". */
+          price: z.string().trim().max(24).default(""),
+        })
+      )
+      .max(80)
+      .default([]),
+    footnote: z.string().trim().max(400).default(""),
+  }),
+
+  /** A single photo as its own block — the thing that breaks a long page into
+   *  chapters. Full-bleed by default because that is the whole point of it. */
+  z.object({
+    ...base,
+    type: z.literal("image"),
+    url: z.string().regex(SAFE_URL).max(500).nullable().default(null),
+    caption: z.string().trim().max(160).nullable().default(null),
+    aspect: z.enum(["wide", "square", "portrait", "tall"]).default("wide"),
+    /** False insets the photo into the page's margin and rounds it. */
+    fullBleed: z.boolean().default(true),
+  }),
 ]);
 
 export type Section = z.infer<typeof SectionSchema>;
@@ -93,6 +150,8 @@ export const SECTION_META: Record<
 > = {
   portfolio: { label: "Photos", hint: "Your work, in a grid", emoji: "🖼" },
   services: { label: "Services", hint: "The bookable menu", emoji: "💸" },
+  pricelist: { label: "Price list", hint: "Your full card, by category", emoji: "🧾" },
+  image: { label: "Big photo", hint: "One photo, edge to edge", emoji: "📷" },
   text: { label: "Text", hint: "About you, policies, anything", emoji: "✍️" },
   links: { label: "Links", hint: "Instagram, TikTok, your shop", emoji: "🔗" },
   faq: { label: "FAQ", hint: "Questions you answer every week", emoji: "❓" },
@@ -104,8 +163,6 @@ export const SECTION_META: Record<
 // ---------------------------------------------------------------------------
 // Header
 // ---------------------------------------------------------------------------
-
-const SAFE_URL = /^(?:\/[A-Za-z0-9._~\-/]*|https:\/\/[A-Za-z0-9._~\-/:%]+)$/;
 
 export const HEADER_LAYOUTS = {
   cover: "Big photo",
@@ -124,6 +181,18 @@ export const HeaderSchema = z.object({
   layout: z.enum(["cover", "classic", "centered", "card"]).default("cover"),
   /** Falls back to the first portfolio photo when unset. */
   coverUrl: z.string().regex(SAFE_URL).max(500).nullable().default(null),
+  /**
+   * A wordmark, shown in place of the typeset name.
+   *
+   * Artists in these trades usually arrive with a logo already — it is on their
+   * shop window and their business cards — and no font pairing we ship will
+   * ever be it. Set, this replaces the `<h1>` text visually; the name stays in
+   * the markup for screen readers and for the search result, because a page
+   * whose only identity is a PNG is a page that is invisible to both.
+   */
+  logoUrl: z.string().regex(SAFE_URL).max(500).nullable().default(null),
+  /** Percent of the column the wordmark spans. */
+  logoScale: z.number().int().min(25).max(100).default(65),
   /** Overrides "Book now" / "Request a booking". */
   ctaLabel: z.string().trim().max(40).nullable().default(null),
   showInstagram: z.boolean().default(true),
@@ -147,8 +216,8 @@ export type PageContent = {
 /** What every page rendered before it was customisable. */
 export function defaultSections(): Section[] {
   return [
-    { id: "portfolio", type: "portfolio", enabled: true, title: null },
-    { id: "services", type: "services", enabled: true, title: null },
+    { id: "portfolio", type: "portfolio", enabled: true, band: "none", title: null },
+    { id: "services", type: "services", enabled: true, band: "none", title: null },
   ];
 }
 
@@ -211,7 +280,7 @@ export function normalizeContent(content: PageContent): PageContent {
 
   for (const type of SINGLETON_TYPES) {
     if (!seenSingletons.has(type)) {
-      sections.push({ id: type, type, enabled: true, title: null } as Section);
+      sections.push({ id: type, type, enabled: true, band: "none", title: null } as Section);
     }
   }
 
@@ -234,6 +303,12 @@ function pruneIncomplete(sections: Section[]): Section[] {
     }
     if (section.type === "faq") {
       return { ...section, items: section.items.filter((i) => i.q.trim()) };
+    }
+    if (section.type === "pricelist") {
+      // A price row needs a label; a heading row needs nothing else. A row with
+      // a price and no label is the half-typed state, and renders as a stray
+      // "$85" floating in a list.
+      return { ...section, rows: section.rows.filter((r) => r.label.trim()) };
     }
     return section;
   });
@@ -263,27 +338,47 @@ export function newSectionId(type: SectionType): string {
 
 export function blankSection(type: SectionType): Section {
   const id = newSectionId(type);
+  const band = "none" as const;
   switch (type) {
     case "text":
-      return { id, type, enabled: true, title: "About", body: "" };
+      return { id, type, enabled: true, band, title: "About", body: "" };
     case "links":
-      return { id, type, enabled: true, title: "Links", items: [] };
+      return { id, type, enabled: true, band, title: "Links", items: [] };
     case "faq":
       return {
         id,
         type,
         enabled: true,
+        band,
         title: "Good to know",
         items: [{ q: "Do you take walk-ins?", a: "" }],
       };
     case "quote":
-      return { id, type, enabled: true, text: "", attribution: null };
+      return { id, type, enabled: true, band, text: "", attribution: null };
     case "announcement":
-      return { id, type, enabled: true, text: "Books are open for autumn", emoji: "📣" };
+      return { id, type, enabled: true, band, text: "Books are open for autumn", emoji: "📣" };
     case "divider":
-      return { id, type, enabled: true, style: "line" };
+      return { id, type, enabled: true, band, style: "line" };
+    case "pricelist":
+      // Seeded with a category and one row rather than empty: an empty repeater
+      // gives no clue that a heading row is a different thing from a price row,
+      // and this shape teaches it in one glance.
+      return {
+        id,
+        type,
+        enabled: true,
+        band,
+        title: "Price list",
+        rows: [
+          { kind: "heading", label: "Haircuts", price: "" },
+          { kind: "item", label: "Women's cut", price: "$130" },
+        ],
+        footnote: "",
+      };
+    case "image":
+      return { id, type, enabled: true, band, url: null, caption: null, aspect: "wide", fullBleed: true };
     default:
-      return { id: type, type, enabled: true, title: null } as Section;
+      return { id: type, type, enabled: true, band, title: null } as Section;
   }
 }
 

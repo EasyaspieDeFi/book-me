@@ -43,7 +43,9 @@ export function PageHeader({
   const tagline = header.tagline ?? tradeLabel(trade);
   const centered = theme.align === "center" || header.layout === "centered";
 
-  const avatar = avatarUrl ? (
+  // A wordmark *is* the identity, so it does not also get a profile shot beside
+  // it — the two together read as a logo someone stuck next to their face.
+  const avatar = header.logoUrl ? null : avatarUrl ? (
     <Image
       src={avatarUrl}
       alt=""
@@ -66,9 +68,34 @@ export function PageHeader({
       {tagline && (
         <p className="text-[11px] uppercase tracking-eyebrow text-faint">{tagline}</p>
       )}
-      <h1 className="mt-1 font-page-display text-[34px] leading-[1.02] tracking-tight">
-        {displayName}
-      </h1>
+      {header.logoUrl ? (
+        // The name stays in the h1 for screen readers and search results — the
+        // wordmark replaces how it looks, not the fact that the page says who
+        // it belongs to.
+        <h1 className="mt-1">
+          <span className="sr-only">{displayName}</span>
+          <Image
+            src={header.logoUrl}
+            alt=""
+            // Intrinsic hints only. The CSS below drives the real size: a
+            // wordmark is sized as a share of the column, and only `height:auto`
+            // guarantees it is never squashed to fit a box we picked.
+            width={600}
+            height={300}
+            unoptimized
+            style={{ width: `${header.logoScale}%` }}
+            className={`h-auto ${centered ? "mx-auto" : ""}`}
+          />
+        </h1>
+      ) : (
+        <h1
+          // Breaks rather than overflows: a long name set in Spaced tracking at
+          // 160% is wider than the column, and the column is the whole layout.
+          className="page-display mt-1 break-words text-[calc(34px*var(--page-scale,1))] leading-[1.02]"
+        >
+          {displayName}
+        </h1>
+      )}
     </div>
   );
 

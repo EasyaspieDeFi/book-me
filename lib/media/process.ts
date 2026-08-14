@@ -47,6 +47,39 @@ export function looksLikeHeic(input: Buffer): boolean {
   return ["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heim", "heis"].includes(brand);
 }
 
+export const LOGO_MAX_WIDTH = 1200;
+export const LOGO_MAX_HEIGHT = 600;
+
+/**
+ * A wordmark, as PNG.
+ *
+ * Separate from processImage because that path re-encodes to JPEG, and a JPEG
+ * has no alpha — a white script logo would arrive with a white box welded
+ * around it, which on the dark hero it is meant to sit on is the difference
+ * between a brand and a sticker. Everything else processImage does for safety
+ * still applies here: re-encoding through sharp is what drops the EXIF, and the
+ * format allow-list is checked the same way.
+ */
+export async function processLogo(input: Buffer): Promise<Buffer> {
+  const meta = await sharp(input, { failOn: "error" }).metadata();
+
+  if (!meta.format || !ALLOWED.has(meta.format)) {
+    throw new Error(`Unsupported image format: ${meta.format ?? "unknown"}`);
+  }
+  if (!meta.width || !meta.height) {
+    throw new Error("Image has no readable dimensions");
+  }
+
+  return sharp(input, { failOn: "error" })
+    .rotate()
+    .resize(LOGO_MAX_WIDTH, LOGO_MAX_HEIGHT, { fit: "inside", withoutEnlargement: true })
+    // A wordmark is flat colour over transparency, which is exactly what a
+    // palette PNG is for: this lands a few KB where the same mark as full-depth
+    // RGBA lands a few hundred.
+    .png({ compressionLevel: 9, palette: true })
+    .toBuffer();
+}
+
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
   // `failOn: "error"` rather than sharp's default so a truncated download is a
   // clear failure instead of a half-decoded image.

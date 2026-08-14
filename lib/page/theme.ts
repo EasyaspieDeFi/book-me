@@ -140,6 +140,28 @@ export const FONT_PAIRS = {
 
 export type FontId = keyof typeof FONT_PAIRS;
 
+/**
+ * Letter-spacing for display type.
+ *
+ * This is the single cheapest lever on how a page reads, and the one salon and
+ * atelier sites lean on hardest: the same name set tight is a fashion label and
+ * set at 0.24em is a spa. Applied to display type only — body copy tracked out
+ * to a quarter of an em is unreadable at 15px on a phone, so the body keeps the
+ * face's own metrics whatever is chosen here.
+ */
+export const TRACKING = {
+  tight: { label: "Tight", value: "-0.03em" },
+  normal: { label: "Normal", value: "-0.012em" },
+  wide: { label: "Wide", value: "0.08em" },
+  spaced: { label: "Spaced", value: "0.24em" },
+} as const;
+
+export type TrackingId = keyof typeof TRACKING;
+
+export const HEADING_CASES = { normal: "As typed", upper: "UPPERCASE" } as const;
+
+export type HeadingCaseId = keyof typeof HEADING_CASES;
+
 /** Background texture. All CSS — no image requests, nothing to host. */
 export const EFFECTS = {
   none: "None",
@@ -153,6 +175,23 @@ export const EFFECTS = {
 } as const;
 
 export type EffectId = keyof typeof EFFECTS;
+
+/**
+ * Per-block background bands.
+ *
+ * A page with one flat ground reads as a list; alternating the ground is what
+ * makes a page read as a designed thing with parts. These are the four that are
+ * safe on *any* palette, because none of them is a colour — each is derived
+ * from the artist's own two, so a band cannot clash with the page it is on.
+ */
+export const BANDS = {
+  none: "None",
+  surface: "Soft",
+  tint: "Accent",
+  invert: "Inverted",
+} as const;
+
+export type BandId = keyof typeof BANDS;
 
 export const CORNERS = { sharp: "Sharp", soft: "Soft", round: "Round" } as const;
 export const BUTTONS = { pill: "Pill", block: "Block", outline: "Outline" } as const;
@@ -181,6 +220,11 @@ export const ThemeSchema = z.object({
   effect: z.enum(Object.keys(EFFECTS) as [EffectId, ...EffectId[]]).default("none"),
   accent: hex.default("#9b87ff"),
   font: z.enum(Object.keys(FONT_PAIRS) as [FontId, ...FontId[]]).default("serif"),
+  tracking: z.enum(Object.keys(TRACKING) as [TrackingId, ...TrackingId[]]).default("normal"),
+  headingCase: z.enum(["normal", "upper"]).default("normal"),
+  /** Percent. Scales display type only, so body copy stays at a readable size
+   *  however large a name is set. */
+  headingScale: z.number().int().min(70).max(160).default(100),
   corners: z.enum(["sharp", "soft", "round"]).default("soft"),
   buttons: z.enum(["pill", "block", "outline"]).default("pill"),
   avatar: z.enum(["circle", "rounded", "square"]).default("circle"),
@@ -409,9 +453,41 @@ export function themeStyle(theme: Theme): React.CSSProperties {
     "--corner": CORNER_RADIUS[theme.corners],
     "--page-display": fonts.display,
     "--page-body": fonts.body,
+    "--page-tracking": TRACKING[theme.tracking].value,
+    "--page-case": theme.headingCase === "upper" ? "uppercase" : "none",
+    // Unitless, so a size can be written `calc(34px * var(--page-scale))`.
+    "--page-scale": String(theme.headingScale / 100),
     color: `rgb(${triplet(p.ink)})`,
     fontFamily: fonts.body,
   } as React.CSSProperties;
+}
+
+/**
+ * The style for one block's background band.
+ *
+ * `invert` is the interesting one: rather than painting a dark rectangle, it
+ * re-runs the whole derivation with the page's *ink* as the ground and hands
+ * back a full set of variables. That means everything inside an inverted band —
+ * hairlines, muted captions, the "Deposit needed" amber, the label on a button
+ * — is re-derived against the ground it is actually sitting on, so the band
+ * cannot produce the one thing a colour-flip normally produces, which is text
+ * the same colour as the thing behind it.
+ */
+export function bandStyle(theme: Theme, band: BandId): React.CSSProperties | undefined {
+  const p = paletteFor(theme);
+
+  switch (band) {
+    case "none":
+      return undefined;
+    case "surface":
+      return { backgroundColor: `rgb(${triplet(p.surface)})` };
+    case "tint":
+      return { backgroundColor: `rgb(${triplet(p.accent)} / 0.12)` };
+    case "invert": {
+      const flipped = themeStyle({ ...theme, background: rgbToHex(p.ink), backgroundEnd: null });
+      return { ...flipped, backgroundColor: `rgb(${triplet(p.ink)})` };
+    }
+  }
 }
 
 /**

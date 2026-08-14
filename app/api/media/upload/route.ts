@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { getArtist } from "@/lib/auth/session";
-import { looksLikeHeic, processImage } from "@/lib/media/process";
+import { looksLikeHeic, processImage, processLogo } from "@/lib/media/process";
 import { getMediaStore } from "@/lib/media/store";
 import { clientIp, limitKey, rateLimit } from "@/lib/security/rateLimit";
 
@@ -42,8 +42,8 @@ export async function POST(request: NextRequest) {
 
   const file = form.get("file");
   const requested = String(form.get("target") ?? "");
-  const target = (["avatar", "cover", "background"] as const).find((t) => t === requested)
-    ?? "portfolio";
+  const target = (["avatar", "cover", "background", "logo", "block"] as const)
+    .find((t) => t === requested) ?? "portfolio";
 
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "No file received." }, { status: 400 });
@@ -63,9 +63,13 @@ export async function POST(request: NextRequest) {
 
   const bytes = Buffer.from(await file.arrayBuffer());
 
-  let processed;
+  // A wordmark takes the PNG path, so it keeps its transparency; everything
+  // else is re-encoded to the two JPEG derivatives.
+  let processed: Awaited<ReturnType<typeof processImage>> | null = null;
+  let logo: Buffer | null = null;
   try {
-    processed = await processImage(bytes);
+    if (target === "logo") logo = await processLogo(bytes);
+    else processed = await processImage(bytes);
   } catch {
     // An HEIC that fails to decode is almost always a normal iPhone photo on a
     // server whose libheif lacks the HEVC decoder. Saying "not an image" there
@@ -92,17 +96,28 @@ export async function POST(request: NextRequest) {
   const base = `${page.id}/${id}`;
 
   try {
+    if (logo) {
+      const url = await store.put(`${base}-logo.png`, logo, "image/png");
+      return NextResponse.json({ ok: true, target, url });
+    }
+
+    // Unreachable — processed is set whenever logo is not — but this is what
+    // tells TypeScript so, and it beats a non-null assertion on every use.
+    if (!processed) {
+      return NextResponse.json({ error: "Couldn't read that image." }, { status: 415 });
+    }
+
     if (target === "avatar") {
       const url = await store.put(`${base}-avatar.jpg`, processed.grid, "image/jpeg");
       await prisma.page.update({ where: { id: page.id }, data: { avatarUrl: url } });
       return NextResponse.json({ ok: true, target, url });
     }
 
-    // Cover and background art belong to the page's design, which lives in
-    // contentJson. The URL is returned rather than written here: the editor
+    // Cover, background and block art belong to the page's design, which lives
+    // in contentJson. The URL is returned rather than written here: the editor
     // holds a draft of that JSON, and a write from this route would be
     // overwritten by the next autosave a moment later.
-    if (target === "cover" || target === "background") {
+    if (target === "cover" || target === "background" || target === "block") {
       const url = await store.put(`${base}-${target}.jpg`, processed.full, "image/jpeg");
       return NextResponse.json({ ok: true, target, url });
     }

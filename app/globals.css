@@ -114,6 +114,17 @@
     mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
   }
 
+  /* Display type on a themed page: the face, tracking and case an artist chose.
+     A class rather than three Tailwind arbitrary values repeated at every
+     heading, because these three always travel together — a heading that picked
+     up the face but not the tracking is the bug this prevents. Sizes stay at
+     the call site, multiplied by --page-scale. */
+  .page-display {
+    font-family: var(--page-display, var(--font-display));
+    letter-spacing: var(--page-tracking, -0.012em);
+    text-transform: var(--page-case, none);
+  }
+
   .shadow-lift {
     box-shadow: var(--shadow-lift);
   }
