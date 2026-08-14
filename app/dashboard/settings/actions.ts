@@ -1,9 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getArtist } from "@/lib/auth/session";
+import { getArtist, SESSION_COOKIE } from "@/lib/auth/session";
+import { hashToken, looksLikeToken } from "@/lib/auth/tokens";
+import { hashPassword, validatePassword, verifyPassword } from "@/lib/auth/password";
 
 /**
  * Editing a shop's own content. Every write is scoped by the signed-in
@@ -282,5 +285,63 @@ export async function unblockDate(exceptionId: string): Promise<Result> {
   if (deleted.count === 0) return { ok: false, error: DENIED };
 
   revalidatePath("/dashboard/settings");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Password
+// ---------------------------------------------------------------------------
+
+const PasswordChange = z.object({
+  currentPassword: z.string().max(200).optional().or(z.literal("")),
+  newPassword: z.string().max(200),
+});
+
+/**
+ * Sets or replaces the signed-in artist's password.
+ *
+ * Requires the current one when a password already exists. The session alone is
+ * not enough: a borrowed laptop should not be able to change the credential and
+ * lock the owner out of their own shop. An account that has only ever used
+ * magic links has nothing to confirm against, and the session — obtained from a
+ * link sent to their inbox — is the proof of identity there.
+ */
+export async function setPassword(input: unknown): Promise<Result> {
+  const artist = await getArtist();
+  if (!artist) return { ok: false, error: DENIED };
+
+  const parsed = PasswordChange.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const { currentPassword, newPassword } = parsed.data;
+
+  const user = await prisma.user.findUnique({
+    where: { id: artist.userId },
+    select: { passwordHash: true },
+  });
+  if (!user) return { ok: false, error: DENIED };
+
+  if (user.passwordHash) {
+    if (!currentPassword) return { ok: false, error: "Enter your current password." };
+    const matches = await verifyPassword(currentPassword, user.passwordHash);
+    if (!matches) return { ok: false, error: "That current password is incorrect." };
+  }
+
+  const strength = validatePassword(newPassword);
+  if (!strength.ok) return { ok: false, error: strength.error };
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.user.update({ where: { id: artist.userId }, data: { passwordHash } });
+
+  // Changing a password is how someone reacts to thinking they were breached,
+  // so it has to end every other session — otherwise the intruder keeps theirs.
+  const jar = await cookies();
+  const current = jar.get(SESSION_COOKIE)?.value;
+  await prisma.session.deleteMany({
+    where: {
+      userId: artist.userId,
+      ...(current && looksLikeToken(current) ? { NOT: { tokenHash: hashToken(current) } } : {}),
+    },
+  });
+
   return { ok: true };
 }

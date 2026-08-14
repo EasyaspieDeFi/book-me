@@ -112,7 +112,13 @@ export default async function DashboardPage() {
         <Stat label="Views" value={String(funnel.pageViews)} />
         <Stat label="Bookings" value={String(funnel.bookingsCreated)} />
         <Stat label="Convert" value={`${funnel.conversionRate}%`} />
-        <p className="col-span-3 mt-1 text-[11px] text-faint">Last 30 days</p>
+        <p className="col-span-3 mt-1 text-[11px] text-faint">
+          Last 30 days
+          {/* Only once it has happened. A row of zeroes reads as a feature the
+              artist is failing at, and this one is not theirs to work on. */}
+          {funnel.badgeTaps > 0 &&
+            ` · ${funnel.badgeTaps} ${funnel.badgeTaps === 1 ? "person" : "people"} tapped through to book-me`}
+        </p>
       </section>
 
       <Group title="Needs you" empty="Nothing waiting on you." bookings={needsAction.map(toCard)} />

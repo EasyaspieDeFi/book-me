@@ -19,6 +19,14 @@ export type Funnel = {
    * it for anyone who wants to do the division themselves.
    */
   conversionRate: number;
+  /**
+   * Taps on this page's "Booked with book-me" badge.
+   *
+   * Not part of the artist's own funnel — it measures OUR growth loop, not
+   * their bookings — but it is counted per shop because that is the useful
+   * grain: it says which pages are bringing other artists in.
+   */
+  badgeTaps: number;
 };
 
 export async function getFunnel(shopId: string, since: Date): Promise<Funnel> {
@@ -49,5 +57,6 @@ export async function getFunnel(shopId: string, since: Date): Promise<Funnel> {
       pageViews === 0
         ? 0
         : Math.min(100, Math.round((bookingsCreated / pageViews) * 1000) / 10),
+    badgeTaps: count("BADGE_TAP"),
   };
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getArtist } from "@/lib/auth/session";
 import { mediaStoreIsDurable } from "@/lib/media/store";
-import { HoursEditor, PageSettings, ServiceEditor } from "./SettingsClient";
+import { HoursEditor, PageSettings, PasswordSettings, ServiceEditor } from "./SettingsClient";
 import { PortfolioEditor } from "./PortfolioEditor";
 
 export const metadata: Metadata = {
@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const artist = await getArtist();
   if (!artist) redirect("/login");
 
-  const [page, services, calendar] = await Promise.all([
+  const [page, services, calendar, account] = await Promise.all([
     prisma.page.findFirst({
       where: { shopId: artist.shopId },
       select: {
@@ -39,6 +39,12 @@ export default async function SettingsPage() {
         availabilityRules: { orderBy: { weekday: "asc" } },
         exceptions: { where: { isBlocked: true }, orderBy: { date: "asc" } },
       },
+    }),
+    // Whether one is set, never the hash itself — it has no business being
+    // serialised into the page payload.
+    prisma.user.findUnique({
+      where: { id: artist.userId },
+      select: { passwordHash: true },
     }),
   ]);
 
@@ -85,6 +91,10 @@ export default async function SettingsPage() {
             isActive: s.isActive,
           }))}
         />
+      </Section>
+
+      <Section title="Password">
+        <PasswordSettings hasPassword={Boolean(account?.passwordHash)} />
       </Section>
 
       {calendar && (

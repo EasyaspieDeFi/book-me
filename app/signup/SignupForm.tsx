@@ -155,6 +155,7 @@ export function SignupForm() {
           startTransition(async () => {
             const result = await createShop({
               email: String(data.get("email") ?? ""),
+              password: String(data.get("password") ?? ""),
               displayName,
               handle: effectiveHandle,
               trade,
@@ -209,8 +210,22 @@ export function SignupForm() {
           <label className="block">
             <span className="text-[13px] text-muted">Email</span>
             <input name="email" type="email" required autoComplete="email" className={field} />
+          </label>
+
+          <label className="block">
+            <span className="text-[13px] text-muted">
+              Password <span className="text-faint">(optional)</span>
+            </span>
+            <input
+              name="password"
+              type="password"
+              minLength={10}
+              autoComplete="new-password"
+              className={field}
+            />
             <span className="mt-1.5 block text-[12px] text-faint">
-              No password — we email you a link to sign in.
+              Leave it empty and we&rsquo;ll email you a link each time. At least 10 characters if
+              you set one.
             </span>
           </label>
         </div>

@@ -96,7 +96,7 @@ export function PublicPageView({
           <SectionView key={section.id} section={section} data={sectionData} />
         ))}
 
-        {showBadge && <PoweredBadge />}
+        {showBadge && <PoweredBadge slug={page.slug} />}
       </main>
 
       {/* The floating CTA is the same button as the one in the header, so it

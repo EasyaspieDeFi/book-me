@@ -8,12 +8,14 @@ import { validateHandle } from "@/lib/handle";
 import { templateFor } from "@/lib/onboarding/templates";
 import { sendEmail } from "@/lib/email/send";
 import { generateToken, hashToken, loginTokenExpiry } from "@/lib/auth/tokens";
+import { hashPassword, validatePassword } from "@/lib/auth/password";
 import { clientIp, limitKey, rateLimit } from "@/lib/security/rateLimit";
 
 export type SignupResult = { ok: true } | { ok: false; error: string; field?: string };
 
 const Input = z.object({
   email: z.string().trim().toLowerCase().email("That email doesn't look right").max(160),
+  password: z.string().max(200).default(""),
   displayName: z.string().trim().min(1, "What should your page be called?").max(80),
   handle: z.string().trim().min(1, "Pick a handle"),
   trade: z.enum(["TATTOO", "HAIR", "NAILS"]),
@@ -51,9 +53,19 @@ export async function createShop(input: unknown): Promise<SignupResult> {
   const handle = validateHandle(data.handle);
   if (!handle.ok) return { ok: false, error: handle.error, field: "handle" };
 
+  // Optional on purpose. The pitch on the landing page is that this takes a
+  // minute and asks for nothing, and a required password is one more box
+  // between an artist and a live page. Anyone who skips it signs in by link,
+  // exactly as before, and can set one later in Settings.
+  const wantsPassword = data.password.length > 0;
+  if (wantsPassword) {
+    const strength = validatePassword(data.password);
+    if (!strength.ok) return { ok: false, error: strength.error, field: "password" };
+  }
+
   const existingUser = await prisma.user.findUnique({
     where: { email: data.email },
-    select: { id: true, memberships: { select: { id: true }, take: 1 } },
+    select: { id: true, passwordHash: true, memberships: { select: { id: true }, take: 1 } },
   });
   if (existingUser && existingUser.memberships.length > 0) {
     return { ok: false, error: "That email already has a shop. Sign in instead.", field: "email" };
@@ -61,14 +73,26 @@ export async function createShop(input: unknown): Promise<SignupResult> {
 
   const template = templateFor(data.trade);
   const timezone = data.timezone || "America/Los_Angeles";
+  const passwordHash = wantsPassword ? await hashPassword(data.password) : null;
 
   try {
     // One transaction: a half-built shop (page but no calendar) would render a
     // booking page that cannot take a booking.
     await prisma.$transaction(async (tx) => {
+      // An existing row here has no shop — the check above rejected those — so
+      // it is a half-finished signup rather than somebody else's account. Its
+      // password is still left alone if it has one: this form is unauthenticated,
+      // and overwriting a stored credential from it would be a takeover.
       const user =
         existingUser ??
-        (await tx.user.create({ data: { email: data.email }, select: { id: true, memberships: true } }));
+        (await tx.user.create({
+          data: { email: data.email, passwordHash },
+          select: { id: true, memberships: true },
+        }));
+
+      if (passwordHash && existingUser && !existingUser.passwordHash) {
+        await tx.user.update({ where: { id: existingUser.id }, data: { passwordHash } });
+      }
 
       const shop = await tx.shop.create({
         data: {

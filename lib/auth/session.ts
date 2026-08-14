@@ -20,6 +20,26 @@ export type Artist = {
   role: "OWNER" | "ARTIST";
 };
 
+/**
+ * Whether the session cookie should carry `Secure`.
+ *
+ * Not `NODE_ENV === "production"`. This app also runs as a production build on
+ * a plain-HTTP address on the local network, and a browser silently discards a
+ * Secure cookie on any origin that is not HTTPS or localhost — sign-in appears
+ * to succeed, the session row is written, and the very next request arrives
+ * anonymous. That failure is invisible from the server side.
+ *
+ * The flag follows the connection instead. `x-forwarded-proto` covers running
+ * behind a TLS-terminating proxy, and APP_URL keeps a real HTTPS deployment
+ * strict even if that proxy forgets to send the header.
+ */
+function secureCookie(h: Headers): boolean {
+  const forwarded = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (forwarded) return forwarded === "https";
+  if (process.env.APP_URL) return process.env.APP_URL.startsWith("https://");
+  return process.env.NODE_ENV === "production";
+}
+
 export async function createSession(userId: string): Promise<string> {
   const token = generateToken();
   const h = await headers();
@@ -37,7 +57,7 @@ export async function createSession(userId: string): Promise<string> {
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookie(h),
     path: "/",
     expires: sessionExpiry(),
   });

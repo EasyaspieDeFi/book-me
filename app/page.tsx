@@ -100,7 +100,7 @@ export default function Home() {
             </div>
 
             <p className="mt-4 text-small text-faint">
-              About a minute to set up. No card, no password.
+              About a minute to set up. No card, no password required.
             </p>
           </div>
 

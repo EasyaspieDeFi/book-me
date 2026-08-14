@@ -15,11 +15,14 @@ import { BRAND } from "@/lib/brand";
  * 2. It is shaped like the mark's own silhouette — a stub, notches and all —
  *    which makes it read as an object to tap rather than as fine print.
  */
-export function PoweredBadge() {
+export function PoweredBadge({ slug }: { slug: string }) {
   return (
     <footer className="mt-14 px-5 text-center">
       <Link
-        href="/"
+        // Via /r rather than straight to "/", so the tap is attributable to the
+        // page that produced it — and so it still reaches us from a custom
+        // domain, where "/" is the artist's own page.
+        href={`/r/${slug}`}
         className="inline-flex items-center gap-2 rounded-full border border-line px-3.5 py-2 text-[11px] uppercase tracking-eyebrow text-faint transition-colors duration-200 ease-out active:border-muted"
       >
         <Mark size={16} className="text-accent" />

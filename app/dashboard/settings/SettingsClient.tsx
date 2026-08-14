@@ -3,7 +3,15 @@
 import { useState, useTransition } from "react";
 import { handleLabel } from "@/lib/brand";
 import { formatCents } from "@/lib/money";
-import { blockDate, savePage, saveService, setServiceActive, saveHours, unblockDate } from "./actions";
+import {
+  blockDate,
+  savePage,
+  saveService,
+  setPassword,
+  setServiceActive,
+  saveHours,
+  unblockDate,
+} from "./actions";
 
 const field =
   "mt-1.5 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-[16px] " +
@@ -507,5 +515,105 @@ function BlockedDates({ exceptions }: { exceptions: HoursRow["exceptions"] }) {
         </ul>
       )}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function PasswordSettings({ hasPassword }: { hasPassword: boolean }) {
+  const { error, saved, pending, run } = useAction();
+  const [done, setDone] = useState(hasPassword);
+
+  return (
+    <form
+      className="mt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const data = new FormData(form);
+        const newPassword = String(data.get("newPassword") ?? "");
+        const confirm = String(data.get("confirmPassword") ?? "");
+
+        // Checked here rather than server-side: the server never needs to see a
+        // second copy of the password to know the two boxes disagreed.
+        if (newPassword !== confirm) {
+          run(async () => ({ ok: false, error: "Those two passwords don't match." }));
+          return;
+        }
+
+        run(async () => {
+          const result = await setPassword({
+            currentPassword: String(data.get("currentPassword") ?? ""),
+            newPassword,
+          });
+          if (result.ok) {
+            setDone(true);
+            form.reset();
+          }
+          return result;
+        });
+      }}
+    >
+      <p className="text-[13px] leading-relaxed text-muted">
+        {done
+          ? "You can sign in with your email and password, or keep using a sign-in link."
+          : "Set one to sign in without waiting for an email. Links keep working either way."}
+      </p>
+
+      {done && (
+        <label className="mt-4 block">
+          <span className="text-[13px] text-muted">Current password</span>
+          <input
+            name="currentPassword"
+            type="password"
+            autoComplete="current-password"
+            required
+            className={field}
+          />
+        </label>
+      )}
+
+      <label className="mt-4 block">
+        <span className="text-[13px] text-muted">{done ? "New password" : "Password"}</span>
+        <input
+          name="newPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={10}
+          className={field}
+        />
+      </label>
+
+      <label className="mt-4 block">
+        <span className="text-[13px] text-muted">Confirm password</span>
+        <input
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={10}
+          className={field}
+        />
+      </label>
+
+      <p className="mt-2 text-[12.5px] text-faint">At least 10 characters.</p>
+
+      <Status error={error} saved={saved} />
+
+      <button
+        type="submit"
+        disabled={pending}
+        className="mt-5 h-11 w-full rounded-full bg-accent text-[14px] font-medium text-accent-ink disabled:opacity-40"
+      >
+        {pending ? "Saving…" : done ? "Change password" : "Set password"}
+      </button>
+
+      {done && (
+        <p className="mt-3 text-center text-[12.5px] text-faint">
+          Changing this signs you out everywhere else.
+        </p>
+      )}
+    </form>
   );
 }

@@ -10,9 +10,32 @@ import { createSession } from "@/lib/auth/session";
  * The compensating controls are that the token is single-use, short-lived, and
  * carries 256 bits of entropy.
  */
+/**
+ * Redirects to a path on the host the browser actually asked for.
+ *
+ * `request.url` carries the address the server is BOUND to, not the one in the
+ * URL bar — a process listening on 0.0.0.0 reports `0.0.0.0` here. Redirecting
+ * there sends the browser to a different origin, and the session cookie just
+ * set is host-only (no Domain attribute), so it is not sent with the follow-up
+ * request and the dashboard bounces straight back to sign-in.
+ *
+ * Reading Host is safe here in a way it is not when building an emailed link:
+ * the path is a constant, so a forged header can only return a visitor to the
+ * host they were already on.
+ */
+function redirectTo(request: NextRequest, path: string): NextResponse {
+  const url = new URL(path, request.url);
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  if (host) {
+    url.host = host;
+    url.protocol = request.headers.get("x-forwarded-proto") ?? url.protocol;
+  }
+  return NextResponse.redirect(url);
+}
+
 export async function GET(request: NextRequest) {
   const token = request.nextUrl.searchParams.get("token") ?? "";
-  const failed = NextResponse.redirect(new URL("/login?error=link", request.url));
+  const failed = redirectTo(request, "/login?error=link");
 
   if (!looksLikeToken(token)) return failed;
 
@@ -38,5 +61,5 @@ export async function GET(request: NextRequest) {
   if (!user || user.memberships.length === 0) return failed;
 
   await createSession(user.id);
-  return NextResponse.redirect(new URL("/dashboard", request.url));
+  return redirectTo(request, "/dashboard");
 }
