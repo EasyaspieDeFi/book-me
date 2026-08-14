@@ -111,3 +111,46 @@ export async function sendDepositConfirmedEmail(data: BookingEmailData): Promise
       .join("\n"),
   });
 }
+
+/**
+ * A client's text reply, forwarded to the artist.
+ *
+ * With one shared sending number the artist never sees the inbound message —
+ * it arrives at the platform's number, not theirs. Without this, a client
+ * asking "can I move to 3pm?" is answered by silence, which is worse than
+ * never having texted them at all.
+ *
+ * Reply-To is set to the client's own email where we have one, so the artist
+ * can just hit reply and land in a normal conversation rather than being
+ * bounced back into the app.
+ */
+export async function sendClientReplyEmail(data: {
+  artistEmail: string;
+  clientName: string | null;
+  clientEmail: string | null;
+  clientPhone: string;
+  body: string;
+  manageToken: string | null;
+}): Promise<void> {
+  if (!data.artistEmail) return;
+
+  const who = data.clientName ? `${data.clientName} (${data.clientPhone})` : data.clientPhone;
+  const link = data.manageToken ? `${appUrl()}/book/manage/${data.manageToken}` : null;
+
+  await safeSend({
+    to: data.artistEmail,
+    subject: `Text from ${who}`,
+    replyTo: data.clientEmail ?? undefined,
+    text: [
+      `${who} replied to their appointment reminder:`,
+      "",
+      `  "${data.body}"`,
+      "",
+      link ? `Their booking: ${link}` : "We couldn't match this to a booking.",
+      "",
+      data.clientEmail
+        ? "Reply to this email to answer them directly."
+        : "No email on file for this client — reply by text from your own phone.",
+    ].join("\n"),
+  });
+}

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { prisma } from "@/lib/db";
 import { parseHandle } from "@/lib/handle";
+import { resolveHost } from "@/lib/domains/resolve";
 import { getAvailability } from "@/lib/booking/availability";
 import { formatCents, formatDuration, formatServicePrice, resolveDepositCents } from "@/lib/money";
 import { track } from "@/lib/analytics/track";
@@ -87,6 +89,12 @@ export default async function BookServicePage({ params }: { params: Promise<Para
   const deposit = resolveDepositCents(service);
   const cover = page.portfolioItems[0]?.imageUrl ?? null;
 
+  // On the artist's own domain their page is the root, so "back" is "/". Going
+  // to /@slug would work, but it would drop the client onto a second URL for
+  // the same page mid-booking.
+  const host = await resolveHost((await headers()).get("host"));
+  const backHref = host?.slug === page.slug ? "/" : `/@${page.slug}`;
+
   return (
     // Carries the artist's theme, so moving from their page into booking does
     // not feel like leaving their site for a form.
@@ -95,7 +103,7 @@ export default async function BookServicePage({ params }: { params: Promise<Para
 
       <main className="mx-auto min-h-dvh max-w-md px-5 pt-6">
         <Link
-          href={`/@${page.slug}`}
+          href={backHref}
           className="inline-flex items-center gap-2 text-[13px] text-muted transition-colors duration-200 ease-out active:text-ink"
         >
           <span aria-hidden>←</span>

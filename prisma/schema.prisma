@@ -50,6 +50,46 @@ model Shop {
   clients       Client[]
   payoutHandles PayoutHandle[]
   events        PageEvent[]
+
+  registrarProfile RegistrarProfile?
+  customDomains    CustomDomain[]
+  domainPurchases  DomainPurchase[]
+
+  // ---------------------------------------------------------------------------
+  // Tier 1 deposits — Stripe Connect
+  //
+  // Optional, and deliberately so. Tier 0 (Cash App / Venmo / Zelle handoff)
+  // stays the default because Stripe's KYC — SSN, bank details, business
+  // questions — is the single biggest wall between a friend and a live page.
+  // An artist who connects an account gets deposits that are actually verified;
+  // one who does not still gets a working booking page.
+  //
+  // Charges are DIRECT: the charge is created on the artist's own account, the
+  // artist is merchant of record, their name is on the client's statement, and
+  // they own the dispute. That matches reality — a contested deposit is an
+  // argument about their work, not about our software.
+  // ---------------------------------------------------------------------------
+
+  stripeAccountId String? @unique
+
+  // Mirrored from Stripe via account.updated, never set by us optimistically.
+  // An Express account can finish onboarding and still not be able to charge
+  // (documents under review), and offering a card button in that window sends
+  // clients to a checkout that fails.
+  stripeChargesEnabled Boolean   @default(false)
+  stripePayoutsEnabled Boolean   @default(false)
+  stripeConnectedAt    DateTime?
+
+  /// Text reminders — a paid feature (PLAN.md §4), per shop.
+  ///
+  /// A plain boolean rather than a plan lookup, because there are no
+  /// subscriptions yet. When there are, this becomes the thing a plan sets
+  /// rather than the thing an admin toggles; every read already goes through
+  /// `smsIsEnabledFor`, so that swap touches one function.
+  ///
+  /// Off by default and gated again at the transport: SMS costs real money per
+  /// message and a runaway loop is a bill, not a log line.
+  smsEnabled Boolean @default(false)
 }
 
 model User {
@@ -62,12 +102,18 @@ model User {
   name          String?
   avatarUrl     String?
 
+  // Null for accounts that only ever sign in by magic link. scrypt, salted per
+  // password — see lib/auth/password.ts.
+  passwordHash String?
+
   memberships Membership[]
   pages       Page[]
   services    Service[]
   calendars   BookingCalendar[]
   clientNotes ClientNote[]
   sessions    Session[]
+
+  domainPurchases DomainPurchase[]
 }
 
 // ---------------------------------------------------------------------------
@@ -82,7 +128,7 @@ model LoginToken {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
 
-  tokenHash String   @unique
+  tokenHash String    @unique
   email     String
   expiresAt DateTime
   // Set on first use. A magic link must not be replayable from an inbox.
@@ -150,6 +196,9 @@ model Page {
   instagramHandle String?
 
   portfolioItems PortfolioItem[]
+
+  customDomains   CustomDomain[]
+  domainPurchases DomainPurchase[]
 
   @@unique([slug])
   @@index([shopId])
@@ -362,16 +411,32 @@ model Booking {
   // Deposit. Tier 0 (handoff) can never reach VERIFIED — no webhook exists for
   // Cash App / Venmo / Zelle links. CLAIMED means the client tapped "I sent it"
   // and the artist has not yet confirmed against their own phone.
-  depositStatus  DepositStatus  @default(NONE)
-  depositCents   Int?
-  paymentMethod  PaymentMethod?
-  paymentRef     String? // Stripe PaymentIntent id, or an artist-entered note
+  depositStatus      DepositStatus  @default(NONE)
+  depositCents       Int?
+  paymentMethod      PaymentMethod?
+  paymentRef         String? // Stripe PaymentIntent id, or an artist-entered note
   depositClaimedAt   DateTime?
   depositConfirmedAt DateTime?
 
   // Chargeback defence: the exact deposit terms shown at booking time.
   depositTermsText       String?
   depositTermsAcceptedAt DateTime?
+
+  // Set when the reminder text actually went out, so a re-run of the sender
+  // cannot text somebody twice about the same appointment. The sender is a
+  // cron job and WILL overlap itself eventually.
+  reminderSentAt DateTime?
+
+  // When the client handed over a number knowing it would be texted. Stored
+  // because "they gave us the number" and "they agreed to be messaged" are
+  // different claims, and only the second one is a defence.
+  smsConsentAt DateTime?
+
+  // Our cut of a Tier 1 deposit, in cents, as it was at the time of the charge.
+  // Recorded per booking rather than recomputed from a rate: the rate is an env
+  // value that will change, and a receipt from six months ago has to keep
+  // reporting what was actually taken. Null for Tier 0, which we take nothing on.
+  platformFeeCents Int?
 
   quotedCents Int?
   quotedAt    DateTime?
@@ -422,6 +487,10 @@ enum EventType {
   BOOKING_CANCELLED
   BOOKING_RESCHEDULED
   DEPOSIT_CLAIMED
+  // Someone tapped the "Booked with book-me" badge on this shop's page. Scoped
+  // to the shop that referred them, which is what makes the growth loop
+  // measurable per artist rather than as one anonymous total.
+  BADGE_TAP
 }
 
 model PageEvent {
@@ -543,4 +612,187 @@ model PayoutHandle {
   isActive Boolean        @default(true)
 
   @@unique([shopId, provider])
+}
+
+// ---------------------------------------------------------------------------
+// Custom domains
+//
+// An artist buys a domain from inside the app and points their page at it.
+// We are the reseller of record at OpenSRS, so there is no third-party account
+// for the artist to go and configure — the registration, the DNS zone and the
+// certificate are all provisioned here, and the artist only ever sees a
+// hostname and a "live" badge.
+//
+// The two-table split is deliberate. DomainPurchase is the ORDER: an immutable
+// record of what was quoted, what was charged, and what the registrar said.
+// CustomDomain is the ASSET: the thing that currently serves traffic. They have
+// different lifetimes — a purchase is finished the moment the registrar
+// answers, while the domain it produced renews, moves between pages, and
+// outlives the order. Keeping the money trail out of the routing hot path also
+// means the host lookup on every public request reads one narrow table.
+// ---------------------------------------------------------------------------
+
+/// The WHOIS registrant, per shop.
+///
+/// ICANN requires a real contact on every registration, and it has to be the
+/// artist's — we are the reseller, not the owner. Collected once and reused for
+/// every domain that shop buys, because re-typing a postal address is the step
+/// people abandon.
+model RegistrarProfile {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String @unique
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  firstName        String
+  lastName         String
+  // Falls back to the artist's own name at save time. OpenSRS wants the field
+  // present, and a solo artist has no company to put in it.
+  organizationName String
+  email            String
+  phone            String // E.164; the registrar rejects anything else
+  address1         String
+  address2         String?
+  city             String
+  stateOrProvince  String
+  postalCode       String
+  countryCode      String // ISO 3166-1 alpha-2, uppercase
+}
+
+enum DomainStatus {
+  PENDING_PAYMENT // order created, Stripe not yet settled
+  REGISTERING // paid; registrar and DNS calls in flight
+  ACTIVE // resolving at Cloudflare and serving the page
+  FAILED // see lastError; the charge is captured, so these need a human
+}
+
+model CustomDomain {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Which page this hostname serves. Nullable because a shop can own a domain
+  // it has not pointed anywhere yet — buying a name before deciding what to do
+  // with it is the normal case, not an error state.
+  pageId String?
+  page   Page?   @relation(fields: [pageId], references: [id], onDelete: SetNull)
+
+  // The canonical link the artist is shown and the one the OG card uses. A page
+  // may answer on several hostnames (apex and www), but only one of them is the
+  // address. Enforced as a partial unique index in the migration — Prisma
+  // cannot express "unique where isPrimary" in the schema language.
+  isPrimary Boolean @default(false)
+
+  hostname String       @unique // always lowercase, no trailing dot, no port
+  status   DomainStatus @default(PENDING_PAYMENT)
+
+  registrar             String    @default("OPENSRS")
+  registrationExpiresAt DateTime?
+
+  // Set once the zone exists in our Cloudflare account. Kept so renewal and
+  // teardown do not have to search the API by name.
+  cloudflareZoneId   String?
+  cloudflareRecordId String?
+
+  // The last registrar or DNS error, in the registrar's own words. Shown to the
+  // artist verbatim: "this TLD requires a local presence" is more useful than
+  // anything we would paraphrase it into.
+  lastError String?
+
+  purchase DomainPurchase?
+
+  @@index([shopId])
+  @@index([pageId])
+}
+
+enum DomainCheckoutStatus {
+  CREATED
+  COMPLETED
+  FAILED
+}
+
+enum DomainRegistrationStatus {
+  PENDING
+  REGISTERED
+  FAILED
+}
+
+model DomainPurchase {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shopId String
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  buyerUserId String?
+  buyerUser   User?   @relation(fields: [buyerUserId], references: [id], onDelete: SetNull)
+
+  // Where the domain should point once it exists. Captured at checkout so the
+  // webhook does not have to guess later.
+  pageId String?
+  page   Page?   @relation(fields: [pageId], references: [id], onDelete: SetNull)
+
+  hostname          String // what the artist asked for; may be a subdomain
+  registrationYears Int    @default(1)
+
+  // The quote, frozen at checkout. Registrar pricing moves, and a webhook that
+  // arrives an hour late must fulfil what was actually charged, not what the
+  // price list says now.
+  currency            String @default("USD")
+  quotedSubtotalCents Int
+  quotedIcannFeeCents Int
+  markupCents         Int    @default(0)
+  quotedTotalCents    Int
+
+  checkoutStatus     DomainCheckoutStatus     @default(CREATED)
+  registrationStatus DomainRegistrationStatus @default(PENDING)
+
+  stripeCheckoutSessionId String? @unique
+  stripePaymentIntentId   String?
+
+  registrar             String    @default("OPENSRS")
+  registrarReference    String? // OpenSRS order id, for support tickets
+  registrationExpiresAt DateTime?
+
+  customDomainId String?       @unique
+  customDomain   CustomDomain? @relation(fields: [customDomainId], references: [id], onDelete: SetNull)
+
+  lastError String?
+
+  @@index([shopId, createdAt])
+}
+
+/// Numbers that have texted STOP.
+///
+/// Keyed on the phone number, not on a booking or a client, because opting out
+/// is a property of the PERSON and has to outlive the booking they were
+/// reacting to. The same number booking again next year is still opted out.
+///
+/// Platform-wide, because there is one shared sending number: from the
+/// client's side they opted out of "this number", and they did not consent to
+/// hear from it again because a different artist booked them.
+///
+/// Twilio also blocks STOPped numbers at the carrier level, so this is belt and
+/// braces — but a send it blocks is still a billed rejection, and the record is
+/// the thing we could show a regulator.
+model SmsOptOut {
+  phone     String   @id // E.164
+  createdAt DateTime @default(now())
+  /// The exact word they sent. STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT.
+  keyword   String?
+}
+
+/// Stripe redelivers. This is the idempotency ledger: a row is claimed inside a
+/// transaction before any registrar call, so a replayed event cannot register —
+/// and pay for — the same domain twice.
+model WebhookEvent {
+  id         String   @id // the Stripe event id, verbatim
+  type       String
+  receivedAt DateTime @default(now())
 }

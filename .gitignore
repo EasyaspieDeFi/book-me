@@ -16,3 +16,6 @@ public/media/
 tsconfig.tsbuildinfo
 next-env.d.ts
 coverage/
+
+# Domain watcher state — local bookkeeping, not shared.
+.domain-watch.json

@@ -1,0 +1,89 @@
+# book-me production routing (systemd bookme.service -> port 3110)
+#
+# Mirrors Staging-Totsuka's Caddyfile, with one deliberate difference noted at
+# the custom-domain block below.
+#
+# Port 3110 rather than 3102 so both apps can run on one box without a
+# collision if that ever happens.
+
+{
+	# Certificates for customer domains are issued on demand, but only for
+	# hostnames the app confirms it serves. Without the ask endpoint, anyone
+	# who points DNS at this box gets a valid certificate from us — and burns
+	# our Let's Encrypt rate limit doing it.
+	#
+	# 127.0.0.1 on purpose: the endpoint is unauthenticated because Caddy
+	# cannot authenticate, so it must not be reachable off-box.
+	on_demand_tls {
+		ask http://127.0.0.1:3110/api/tls/ask
+		interval 2m
+		burst 5
+	}
+}
+
+# Defence in depth. HSTS without `preload` so it stays reversible — preload is
+# a one-way door enforced by browsers, not by us.
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+(app) {
+	reverse_proxy 127.0.0.1:3110 {
+		# The app routes on Host: proxy.ts turns a customer hostname into that
+		# artist's page. Drop these and every custom domain serves the landing
+		# page instead.
+		header_up Host {http.request.host}
+		header_up X-Forwarded-Host {http.request.host}
+		header_up X-Forwarded-Proto {http.request.scheme}
+	}
+}
+
+# ---------------------------------------------------------------------------
+# First-party. Explicit blocks, so these never reach on-demand issuance.
+# Replace with the real product domain once it is registered.
+# ---------------------------------------------------------------------------
+
+book.totsuka.me {
+	import security_headers
+	import app
+}
+
+# ---------------------------------------------------------------------------
+# Customer domains — every other hostname.
+#
+# NOTE, and this differs from Staging-Totsuka: domains bought through book-me
+# live in OUR Cloudflare account as PROXIED records, so Cloudflare terminates
+# TLS for the visitor and connects back here itself. An HTTP-01 challenge from
+# Let's Encrypt would be answered by Cloudflare rather than reaching this box,
+# so on-demand issuance can fail for exactly the domains we sell.
+#
+# Two ways round it, pick one before going live:
+#   1. Cloudflare SSL mode "Full", with a long-lived Cloudflare Origin CA
+#      certificate installed here. Simplest, and Cloudflare is the only client
+#      that needs to trust it.
+#   2. Caddy built with the Cloudflare DNS plugin, using a DNS-01 challenge.
+#      We already hold an API token for the zone, so this works — it just needs
+#      a custom Caddy build.
+#
+# The block below is option 3: plain on-demand, which is correct for a domain
+# pointed here directly (grey-cloud or external DNS) and is what a future
+# "connect a domain you already own" flow would need.
+# ---------------------------------------------------------------------------
+
+:443 {
+	import security_headers
+	tls {
+		on_demand
+	}
+	import app
+}
+
+:80 {
+	redir https://{host}{uri} permanent
+}

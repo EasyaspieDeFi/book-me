@@ -1,0 +1,42 @@
+[Unit]
+Description=book-me (Next.js)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bookme
+WorkingDirectory=/srv/www/book-me
+
+# Secrets live outside the repo and outside the unit file, so `systemctl cat`
+# does not print them and a bad checkout cannot overwrite them.
+EnvironmentFile=/etc/book-me/env
+
+Environment=NODE_ENV=production
+Environment=PORT=3110
+
+ExecStart=/usr/bin/npm run start
+
+Restart=always
+RestartSec=5
+
+# Module-memory state — the rate limiter's counters and the host-resolution
+# cache — is per process. That is fine for one instance and silently wrong for
+# several, so this unit deliberately runs a single process. See
+# lib/security/rateLimit.ts before adding a second.
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=bookme
+
+# Hardening. The app writes nothing to disk in production: uploads go to R2,
+# everything else to Postgres.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# .next/ must stay writable — Next writes cache entries there at runtime.
+ReadWritePaths=/srv/www/book-me/.next
+
+[Install]
+WantedBy=multi-user.target

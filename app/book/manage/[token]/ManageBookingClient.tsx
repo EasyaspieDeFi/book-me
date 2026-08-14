@@ -87,7 +87,9 @@ export function ManageBookingClient({
             give up the slot. */}
         {hasDeposit && (
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-            {depositTerms ?? "Your deposit may not be refundable. Contact the artist with questions."}
+            {/* Resolved by the server against lib/booking/terms, so this is the
+                same string stored on the booking as dispute evidence. */}
+            {depositTerms}
           </p>
         )}
 

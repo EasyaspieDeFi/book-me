@@ -17,19 +17,25 @@
     "ig:import": "tsx scripts/import-instagram.ts",
     "db:backfill-clients": "tsx scripts/backfill-clients.ts",
     "login": "tsx scripts/login-link.ts",
-    "stock": "tsx scripts/fetch-stock.ts"
+    "stock": "tsx scripts/fetch-stock.ts",
+    "watch:domain": "tsx --conditions=react-server scripts/watch-domain.ts",
+    "domains": "tsx --conditions=react-server scripts/check-domains.ts",
+    "sms:reminders": "tsx --conditions=react-server scripts/send-reminders.ts",
+    "sms:check": "tsx --conditions=react-server scripts/check-sms.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1109.0",
     "@date-fns/tz": "^1.5.0",
     "@prisma/client": "^5.22.0",
     "date-fns": "^4.1.0",
+    "fast-xml-parser": "^5.10.1",
     "lucide-react": "^0.562.0",
     "next": "^16.3.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "server-only": "^0.0.1",
     "sharp": "^0.35.3",
+    "stripe": "^22.5.0",
     "zod": "^4.1.5"
   },
   "devDependencies": {

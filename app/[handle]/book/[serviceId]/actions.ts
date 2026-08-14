@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { sendBookingReceivedEmails } from "@/lib/email/booking";
+import { sendBookingConfirmedSms, smsIsEnabledFor } from "@/lib/sms/booking";
 import { prisma } from "@/lib/db";
 import { getAvailability } from "@/lib/booking/availability";
 import { newManageToken } from "@/lib/booking/token";
@@ -60,6 +61,7 @@ async function loadService(pageSlug: string, serviceId: string) {
       shop: {
         select: {
           name: true,
+          smsEnabled: true,
           // The owner is who gets told a booking came in.
           members: {
             where: { role: "OWNER" },
@@ -141,6 +143,9 @@ export async function createInstantBooking(
       name: data.name,
       email: data.email,
       phone: data.phone || null,
+      // Recorded only when they actually gave a number, next to the form line
+      // saying it will be texted. "We have their number" is not consent.
+      smsConsentAt: data.phone ? new Date() : null,
       message: data.message || null,
       startsAt: requested,
       endsAt: new Date(requested.getTime() + service.durationMinutes * 60000),
@@ -177,6 +182,24 @@ export async function createInstantBooking(
       isInquiry: false,
     })
   );
+
+  // Texting is a paid feature and costs per message, so it is gated on the
+  // shop rather than sent to everyone who left a number. Also after the
+  // response — Twilio is slower than Resend, and neither belongs in the path
+  // between a client tapping Book and seeing their confirmation.
+  if (smsIsEnabledFor(page.shop) && data.phone) {
+    after(() =>
+      sendBookingConfirmedSms({
+        clientPhone: data.phone || null,
+        clientName: data.name,
+        shopName: page.shop.name,
+        serviceName: service.name,
+        startsAt: requested,
+        timezone: availability.calendarTimezone,
+        manageToken: booking.manageToken,
+      })
+    );
+  }
 
   return { ok: true, manageToken: booking.manageToken };
 }

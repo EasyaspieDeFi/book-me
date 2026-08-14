@@ -112,6 +112,11 @@ export function BookingForm({
           <label className="block">
             <span className={label}>Phone (optional)</span>
             <input name="phone" type="tel" autoComplete="tel" className={field} />
+            {/* Says what the number is for, before it is given. This line is
+                what makes the stored consent timestamp mean anything. */}
+            <span className="mt-1.5 block text-[12px] leading-relaxed text-faint">
+              Used for an appointment reminder. Reply STOP any time.
+            </span>
           </label>
 
           {!isInstant && (

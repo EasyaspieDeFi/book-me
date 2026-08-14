@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { looksLikeManageToken } from "@/lib/booking/token";
+import { depositTerms } from "@/lib/booking/terms";
+import { canTakeCardDeposits } from "@/lib/billing/connect";
 import { parseContent } from "@/lib/page/content";
 import { backgroundStyle, themeStyle } from "@/lib/page/theme";
 import { prisma } from "@/lib/db";
@@ -56,6 +58,8 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
           name: true,
           slug: true,
           payoutHandles: { where: { isActive: true } },
+          stripeAccountId: true,
+          stripeChargesEnabled: true,
           // The artist's design, so this screen belongs to the same page the
           // client booked from rather than dropping them onto a stock receipt
           // at the exact moment they are about to send money.
@@ -153,8 +157,12 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
           token={token}
           amountCents={booking.depositCents ?? 0}
           links={payoutLinks}
-          terms={booking.depositTermsText}
+          terms={depositTerms(booking.depositTermsText)}
           claimed={booking.depositStatus === "CLAIMED"}
+          // Stripe's own answer, mirrored via account.updated. Offering a card
+          // button for an account that cannot charge sends the client to a
+          // checkout that fails, which is worse than not offering it.
+          cardEnabled={canTakeCardDeposits(booking.shop) && (booking.depositCents ?? 0) >= 50}
         />
       )}
 
@@ -173,7 +181,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<Pa
           canReschedule={canReschedule}
           slots={(availability?.slots ?? []).map((s) => s.startsAt.toISOString())}
           calendarTimezone={availability?.calendarTimezone ?? "UTC"}
-          depositTerms={booking.depositTermsText}
+          depositTerms={depositTerms(booking.depositTermsText)}
           hasDeposit={(booking.depositCents ?? 0) > 0}
         />
       )}

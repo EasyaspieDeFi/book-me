@@ -17,6 +17,11 @@ export type Email = {
   html?: string;
   /** The inbox preview line. Defaults to the first line of `text`. */
   preheader?: string;
+  /**
+   * Where a reply should go, when that is not us. Used for forwarded client
+   * messages so the artist can just hit reply and reach the person.
+   */
+  replyTo?: string;
 };
 
 export type SendResult = { delivered: boolean; via: "resend" | "console"; id?: string };
@@ -59,6 +64,8 @@ export async function sendEmail(email: Email): Promise<SendResult> {
       from: fromAddress(),
       to: [email.to],
       subject: email.subject,
+      // Resend's field name; omitted entirely when unset rather than sent null.
+      ...(email.replyTo ? { reply_to: email.replyTo } : {}),
       // Both parts, always. The text body stays the source of truth — the HTML
       // half is generated from it here rather than at each call site, so a
       // message can never ship with the two halves saying different things.

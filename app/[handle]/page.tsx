@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { parseHandle } from "@/lib/handle";
+import { resolveHost } from "@/lib/domains/resolve";
 import { track, utmFromSearchParams } from "@/lib/analytics/track";
 import { parseContent } from "@/lib/page/content";
 import { PublicPageView } from "@/components/page/PublicPageView";
@@ -56,6 +58,13 @@ export default async function PublicPage({
   const page = await getPage(handle);
   if (!page) notFound();
 
+  // The proxy rewrote lucyink.com/ to this route; asking who the host belongs
+  // to is how the links below learn to drop the handle. Checked against THIS
+  // page's slug so a mismatched host cannot shorten links to a page it does not
+  // own — the resolution is cached, so this is a map lookup on the hot path.
+  const host = await resolveHost((await headers()).get("host"));
+  const onOwnDomain = host?.slug === page.slug;
+
   // Reads headers now; the database write happens after the response streams.
   await track({
     shopId: page.shopId,
@@ -69,6 +78,7 @@ export default async function PublicPage({
   // load, record the visit, and hand over.
   return (
     <PublicPageView
+      basePath={onOwnDomain ? "" : undefined}
       data={{
         page: {
           slug: page.slug,

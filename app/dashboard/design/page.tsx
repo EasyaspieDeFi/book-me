@@ -40,6 +40,12 @@ export default async function DesignPage() {
       <header className="flex items-baseline justify-between gap-4 px-5 pb-3 pt-8 lg:px-6">
         <h1 className="font-display text-[32px] leading-tight tracking-tight">Your page</h1>
         <nav className="flex shrink-0 gap-4 text-[13px] text-muted">
+          <Link href="/dashboard/domains" className="underline underline-offset-4">
+            Domain
+          </Link>
+          <Link href="/dashboard/payments" className="underline underline-offset-4">
+            Payments
+          </Link>
           <Link href="/dashboard" className="underline underline-offset-4">
             Bookings
           </Link>

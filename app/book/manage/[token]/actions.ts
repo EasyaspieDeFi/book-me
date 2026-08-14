@@ -8,6 +8,7 @@ import { track } from "@/lib/analytics/track";
 import { canCancelStatus, canRescheduleStatus } from "@/lib/booking/status";
 import { clientIp, limitKey, rateLimit } from "@/lib/security/rateLimit";
 import { looksLikeManageToken } from "@/lib/booking/token";
+import { createDepositCheckout } from "@/lib/billing/deposit";
 
 /**
  * These actions are reachable by anyone holding a link, so both are limited by
@@ -158,4 +159,25 @@ export async function rescheduleBooking(token: string, startsAtIso: string): Pro
   await track({ shopId: booking.shopId, type: "BOOKING_RESCHEDULED", bookingId: booking.id });
   revalidatePath(`/book/manage/${token}`);
   return { ok: true };
+}
+
+/**
+ * Tier 1: the client pays the deposit by card.
+ *
+ * Returns a Stripe URL for the browser to follow — a server action cannot
+ * redirect to a third-party host. Nothing is marked paid here; only the webhook
+ * moves the deposit to VERIFIED, because a client who reaches the success URL
+ * has not necessarily had a card actually settle.
+ */
+export async function startCardDeposit(
+  token: string
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const guarded = await guard("deposit-card");
+  if (!guarded.ok) return guarded;
+  if (!looksLikeManageToken(token)) return { ok: false, error: "This link is no longer valid." };
+
+  return createDepositCheckout({
+    manageToken: token,
+    origin: (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, ""),
+  });
 }
