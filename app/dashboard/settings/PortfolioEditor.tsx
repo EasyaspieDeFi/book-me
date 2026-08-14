@@ -27,8 +27,33 @@ export function PortfolioEditor({
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
+
+  async function addFromLink() {
+    const url = linkUrl.trim();
+    if (!url || linkBusy) return;
+
+    setError(null);
+    setLinkBusy(true);
+    try {
+      const res = await fetch("/api/media/from-url", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Couldn't add that link.");
+      setLinkUrl("");
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't add that link.");
+    } finally {
+      setLinkBusy(false);
+    }
+  }
 
   async function upload(files: FileList, target: "portfolio" | "avatar") {
     setError(null);
@@ -197,8 +222,41 @@ export function PortfolioEditor({
         Add photos
       </button>
 
+      {/* Paste a link. Secondary to the file picker on purpose: there is no
+          "copy image address" in the Instagram app, so getting a URL at all
+          means a desktop browser, and almost everyone here is on a phone with
+          the photos already in their camera roll. It earns its place for the
+          cases the picker can't reach — an old website, a shared gallery, a
+          photographer's proofs. */}
+      <div className="mt-3 flex gap-2">
+        <input
+          type="url"
+          inputMode="url"
+          value={linkUrl}
+          onChange={(e) => setLinkUrl(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addFromLink();
+            }
+          }}
+          placeholder="Or paste a link to a photo"
+          aria-label="Link to a photo"
+          className="h-11 min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 text-[14px] placeholder:text-faint"
+        />
+        <button
+          type="button"
+          onClick={addFromLink}
+          disabled={!linkUrl.trim() || linkBusy}
+          className="h-11 shrink-0 rounded-full border border-line px-5 text-[14px] font-medium disabled:opacity-40"
+        >
+          {linkBusy ? "Adding…" : "Add"}
+        </button>
+      </div>
+
       <p className="mt-3 text-[12px] leading-relaxed text-faint">
         Photos are resized and re-saved, which strips the location data your phone attaches to them.
+        A pasted photo is copied to your page, so it keeps working if the original moves.
       </p>
     </div>
   );

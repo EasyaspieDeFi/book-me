@@ -55,6 +55,9 @@ export default async function SettingsPage() {
       <header className="flex items-baseline justify-between gap-4">
         <h1 className="font-display text-[32px] leading-tight tracking-tight">Settings</h1>
         <nav className="flex shrink-0 gap-4 text-[13px] text-muted">
+          <Link href="/dashboard/domains" className="underline underline-offset-4">
+            Domain
+          </Link>
           <Link href="/dashboard/design" className="underline underline-offset-4">
             Your page
           </Link>
